@@ -17,6 +17,7 @@
 	import Qr from '../../../../lib/ui/Qr.svelte';
 	import Sheet from '../../../../lib/ui/Sheet.svelte';
 	import Skeleton from '../../../../lib/ui/Skeleton.svelte';
+	import { MOVE_MS, motion } from '../../../../lib/ui/motion';
 	import { ApiError, post } from '../../../../lib/client/api';
 	import { useRoom } from '../../../../lib/client/room.svelte';
 	import { toast } from '../../../../lib/client/toast.svelte';
@@ -141,7 +142,7 @@
 		} catch (e) {
 			kickOpen = false;
 			if (!(e instanceof ApiError && e.error === 'unauthorized')) {
-				toast.show({ kind: 'note', text: `Couldn't remove ${target.name}. Try again.` });
+				toast.show({ kind: 'note', text: `Couldn’t remove ${target.name}. Try again.` });
 			}
 		} finally {
 			kicking = false;
@@ -172,7 +173,7 @@
 			if (!(e instanceof ApiError && e.error === 'unauthorized')) {
 				toast.show({
 					kind: 'note',
-					text: kind === 'leave' ? "Couldn't leave. Try again." : "Couldn't end the room. Try again."
+					text: kind === 'leave' ? "Couldn’t leave. Try again." : "Couldn’t end the room. Try again."
 				});
 			}
 		}
@@ -199,7 +200,7 @@
 	{/each}
 {:else}
 	{#if isHost && v.engineError}
-		<div class="banner" role="alert" transition:slide={{ duration: 200 }}>
+		<div class="banner" role="alert" transition:slide={{ duration: motion(MOVE_MS) }}>
 			<TriangleAlert size={18} strokeWidth={2} />
 			{#if v.engineError === 'auth'}
 				<a class="banner-link" href="/auth/login" data-sveltekit-reload>
@@ -254,7 +255,7 @@
 	<h2 class="lbl">People <span class="count num">{members.length}</span></h2>
 	<ul class="members">
 		{#each members as m (m.id)}
-			<li class="member" out:slide={{ duration: 200 }}>
+			<li class="member" out:slide={{ duration: motion(MOVE_MS) }}>
 				<Avatar id={m.id} name={m.name} size={36} />
 				<span class="name">{m.name}</span>
 				{#if m.id === v.me.id}<span class="you">You</span>{/if}
@@ -436,7 +437,7 @@
 		color: var(--accent);
 	}
 	button.device:active {
-		background: #ffffff0f;
+		background: var(--press);
 	}
 	.device.static {
 		padding-bottom: 8px;
@@ -521,7 +522,7 @@
 		color: var(--text-2);
 	}
 	.more:active {
-		background: #ffffff14;
+		background: var(--press-strong);
 	}
 
 	.footer {
@@ -579,7 +580,7 @@
 		flex: 1;
 	}
 	button.device-row:active {
-		background: #ffffff14;
+		background: var(--press-strong);
 	}
 	button.device-row:disabled {
 		cursor: default;
@@ -592,7 +593,7 @@
 		width: 18px;
 		height: 18px;
 		border-radius: 50%;
-		border: 2px solid #ffffff33;
+		border: 2px solid var(--hairline);
 		border-top-color: var(--text);
 		animation: spin 700ms linear infinite;
 	}

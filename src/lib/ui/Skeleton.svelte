@@ -19,7 +19,7 @@
 	.skeleton {
 		display: block;
 		flex: none;
-		background: linear-gradient(90deg, #232323 0%, #2c2c2c 40%, #232323 80%) 0 0 / 300% 100%;
+		background: linear-gradient(90deg, var(--skeleton) 0%, var(--skeleton-hi) 40%, var(--skeleton) 80%) 0 0 / 300% 100%;
 		animation: shimmer 1.4s linear infinite;
 	}
 	@keyframes shimmer {

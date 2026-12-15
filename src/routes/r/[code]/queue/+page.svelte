@@ -12,6 +12,7 @@
 	import Progress from '../../../../lib/ui/Progress.svelte';
 	import Skeleton from '../../../../lib/ui/Skeleton.svelte';
 	import TrackRow from '../../../../lib/ui/TrackRow.svelte';
+	import { MOVE_MS, motion } from '../../../../lib/ui/motion';
 	import { useRoom } from '../../../../lib/client/room.svelte';
 	import { formatDuration, formatEta } from '../../../../lib/client/format';
 	import type { SongView } from '../../../../lib/types';
@@ -92,7 +93,7 @@
 		{#if v.later.length > 0}
 			<h2 class="lbl">Later</h2>
 			{#each v.later as s (s.id)}
-				<div animate:flip={{ duration: 220 }}>{@render song(s)}</div>
+				<div animate:flip={{ duration: motion(MOVE_MS) }}>{@render song(s)}</div>
 			{/each}
 		{/if}
 	{/if}
@@ -115,7 +116,7 @@
 		{/snippet}
 		{#snippet right()}
 			<div>{formatDuration(s.durationMs)}</div>
-				{@const eta = formatEta(s.etaMs)}
+			{@const eta = formatEta(s.etaMs)}
 			<div class:locked={s.locked}>
 				{#if s.locked}<Lock size={12} strokeWidth={2.5} aria-label="Locked" />{/if}{eta === 'next' ? 'next' : `in ${eta}`}
 			</div>
@@ -179,7 +180,7 @@
 		position: absolute;
 		inset: 0;
 		z-index: -1;
-		background: linear-gradient(90deg, #0000004d, #00000080);
+		background: linear-gradient(90deg, color-mix(in srgb, var(--bg) 55%, transparent), color-mix(in srgb, var(--bg) 65%, transparent));
 	}
 	.np-bg {
 		position: absolute;
@@ -214,7 +215,7 @@
 		gap: 6px;
 		min-width: 0;
 		margin-top: 2px;
-		color: #ffffffc7;
+		color: var(--text-on-art);
 		font-size: 13px;
 		line-height: 18px;
 	}

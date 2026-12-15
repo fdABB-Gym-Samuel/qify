@@ -94,7 +94,10 @@
 		if (now.status !== 'loading') return;
 		const ctl = new AbortController();
 		getCatalog<SearchResult>(fetch, 'search', { q, kind: k }, ctl.signal).then(
-			(data) => (result = { status: 'done', data }),
+			// A newer search (or leaving the page) aborted this one: its answer is stale.
+			(data) => {
+				if (!ctl.signal.aborted) result = { status: 'done', data };
+			},
 			() => {
 				if (!ctl.signal.aborted) result = { status: 'error' };
 			}
@@ -220,7 +223,7 @@
 		{/each}
 	</div>
 {:else if result.status === 'error'}
-	<EmptyState icon={CloudOff} title="Couldn't search right now">
+	<EmptyState icon={CloudOff} title="Couldn’t search right now">
 		<button class="btn btn-secondary" onclick={() => attempt++}>Try again</button>
 	</EmptyState>
 {:else if empty}
@@ -294,10 +297,10 @@
 		gap: 8px;
 		height: 44px;
 		margin: 0 16px;
-		padding: 0 4px 0 12px;
+		padding: 0 0 0 12px;
 		border-radius: 8px;
-		background: #fff;
-		color: #555;
+		background: var(--field);
+		color: var(--field-icon);
 	}
 	.field:focus-within {
 		box-shadow: 0 0 0 2px var(--accent);
@@ -309,13 +312,13 @@
 		border: 0;
 		outline: 0;
 		background: transparent;
-		color: var(--bg);
+		color: var(--field-text);
 		/* 16px stops iOS from zooming in on focus. */
 		font-size: 16px;
 		font-weight: 500;
 	}
 	input::placeholder {
-		color: #6a6a6a;
+		color: var(--field-placeholder);
 		font-weight: 400;
 	}
 	input::-webkit-search-cancel-button {
@@ -323,15 +326,15 @@
 	}
 	.clear {
 		flex: none;
-		width: 40px;
-		height: 40px;
+		width: 44px;
+		height: 44px;
 		display: grid;
 		place-items: center;
 		border-radius: 50%;
-		color: #555;
+		color: var(--field-icon);
 	}
 	.clear:active {
-		background: #0000000f;
+		background: var(--field-press);
 	}
 
 	.chips {
@@ -357,7 +360,7 @@
 		height: 32px;
 		padding: 0 14px;
 		border-radius: 16px;
-		background: #2a2a2a;
+		background: var(--elevated);
 		font-size: 13px;
 		font-weight: 500;
 		transition:
@@ -435,7 +438,7 @@
 		transition: background-color 120ms;
 	}
 	.item:active {
-		background: #ffffff0a;
+		background: var(--press);
 	}
 	.item-text {
 		flex: 1;

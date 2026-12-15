@@ -92,7 +92,7 @@
 	{/if}
 {:catch}
 	<div class="hero"></div>
-	<EmptyState icon={CloudOff} title="Couldn't load this artist">
+	<EmptyState icon={CloudOff} title="Couldn’t load this artist">
 		<button class="btn btn-secondary" onclick={() => invalidate('catalog:artist')}>Try again</button>
 	</EmptyState>
 {/await}
@@ -119,7 +119,7 @@
 		justify-content: flex-end;
 		height: min(76vw, 340px);
 		padding: 0 16px 16px;
-		background: linear-gradient(180deg, #3a3a3a 0%, #242424 60%, var(--bg) 100%);
+		background: linear-gradient(180deg, var(--hero-hi) 0%, var(--hero-lo) 60%, var(--bg) 100%);
 	}
 	/* The art, faded into the page at the bottom and darkened at the top for the controls. */
 	.hero::after {
@@ -128,8 +128,8 @@
 		inset: 0;
 		z-index: -1;
 		background:
-			linear-gradient(180deg, #00000059 0%, #0000 28%),
-			linear-gradient(180deg, #0000 45%, #121212b3 75%, var(--bg) 100%);
+			linear-gradient(180deg, var(--shade) 0%, transparent 28%),
+			linear-gradient(180deg, transparent 45%, color-mix(in srgb, var(--bg) 70%, transparent) 75%, var(--bg) 100%);
 	}
 	.hero-img {
 		position: absolute;
@@ -156,7 +156,7 @@
 		line-clamp: 3;
 		-webkit-box-orient: vertical;
 		overflow: hidden;
-		text-shadow: 0 2px 16px #00000059;
+		text-shadow: 0 2px 16px var(--shade);
 	}
 
 	.actions {
@@ -170,12 +170,12 @@
 		min-height: 44px;
 		padding: 0 16px;
 		border-radius: 22px;
-		box-shadow: inset 0 0 0 1px #ffffff40;
+		box-shadow: inset 0 0 0 1px var(--hairline);
 		font-size: 14px;
 		font-weight: 600;
 	}
 	.open:active {
-		background: #ffffff0f;
+		background: var(--press);
 	}
 
 	.lbl {

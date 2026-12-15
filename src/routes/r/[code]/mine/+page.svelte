@@ -15,6 +15,7 @@
 	import EmptyState from '../../../../lib/ui/EmptyState.svelte';
 	import Skeleton from '../../../../lib/ui/Skeleton.svelte';
 	import TrackRow from '../../../../lib/ui/TrackRow.svelte';
+	import { MOVE_MS, motion } from '../../../../lib/ui/motion';
 	import { ApiError, post } from '../../../../lib/client/api';
 	import { formatEta } from '../../../../lib/client/format';
 	import { createLaneEdits } from '../../../../lib/client/lane-edits.svelte';
@@ -23,7 +24,7 @@
 	import { toast } from '../../../../lib/client/toast.svelte';
 	import type { SongView } from '../../../../lib/types';
 
-	const FLIP_MS = 200;
+	const flipMs = $derived(motion(MOVE_MS));
 	/** How far a row slides to show Remove. */
 	const REVEAL_PX = 96;
 	const LONG_PRESS_MS = 450;
@@ -46,10 +47,10 @@
 			const locked = e instanceof ApiError && e.error === 'locked';
 			const text =
 				action === 'reorder'
-					? "Couldn't reorder. Try again."
+					? "Couldn’t reorder. Try again."
 					: locked
-						? "It's up next, so it stays."
-						: "Couldn't remove that. Try again.";
+						? "It’s up next, so it stays."
+						: "Couldn’t remove that. Try again.";
 			toast.show({ kind: 'note', text });
 		}
 	});
@@ -61,6 +62,9 @@
 	/** While dragging: the list as the drag library arranges it. */
 	let dragItems = $state<Row[] | null>(null);
 	const items = $derived(dragItems ?? edits.lane);
+	/** Their locked up-next song is no longer in the lane, but it is still their next song. */
+	const upNextMine = $derived(!!v?.upNext?.mine && !v.upNext.orphan);
+	const hasSongs = $derived(items.length > 0 || upNextMine);
 
 	function consider(e: CustomEvent<DndEvent<Row>>) {
 		dragItems = e.detail.items;
@@ -188,22 +192,25 @@
 		</div>
 	{/each}
 {:else}
-	<section class="card" aria-label="Your next song">
-		<p class="k">{eta === 'next' ? 'Your next song plays' : 'Your next song plays in'}</p>
-		<p class="big num">{eta === 'next' ? 'Next' : eta}</p>
-	</section>
-
-	{#if items.length === 0}
+	<!-- With nothing of theirs queued, the empty state says it all (Search shows when a new song would play). -->
+	{#if hasSongs}
+		<section class="card" aria-label="Your next song">
+			<p class="k">{eta === 'next' ? 'Your next song plays' : 'Your next song plays in'}</p>
+			<p class="big num">{eta === 'next' ? 'Next' : eta}</p>
+		</section>
+	{:else}
 		<EmptyState icon={ListMusic} title="Nothing of yours in the queue">
 			<a class="btn btn-primary" href="/r/{v.code}/search">
 				<Search size={18} strokeWidth={2.25} />Add a song
 			</a>
 		</EmptyState>
-	{:else}
+	{/if}
+
+	{#if items.length > 0}
 		<h2 class="lbl">In the queue <span class="hint">· drag to reorder</span></h2>
 		<div
 			class="zone"
-			use:dragHandleZone={{ items, flipDurationMs: FLIP_MS, dropTargetStyle: {}, type: 'mine' }}
+			use:dragHandleZone={{ items, flipDurationMs: flipMs, dropTargetStyle: {}, type: 'mine' }}
 			onconsider={consider}
 			onfinalize={finalize}
 		>
@@ -215,7 +222,7 @@
 					class:open
 					class:gone={edits.isRemoving(s.id)}
 					class:shadow={s[SHADOW_ITEM_MARKER_PROPERTY_NAME]}
-					animate:flip={{ duration: FLIP_MS }}
+					animate:flip={{ duration: flipMs }}
 				>
 					<button
 						class="remove"
@@ -276,12 +283,12 @@
 		margin: 4px 16px 0;
 		padding: 20px;
 		border-radius: 14px;
-		background: linear-gradient(160deg, var(--accent-tint), #16201a 70%);
+		background: linear-gradient(160deg, var(--accent-tint), var(--accent-tint-deep) 70%);
 	}
 	.k {
 		font-size: 13px;
 		line-height: 18px;
-		color: #9fd8b5;
+		color: var(--accent-tint-muted);
 	}
 	.big {
 		margin-top: 4px;
@@ -315,7 +322,7 @@
 	}
 	.item.gone {
 		pointer-events: none;
-		animation: fold 220ms var(--ease-out) forwards;
+		animation: fold 200ms var(--ease-out) forwards;
 	}
 	@keyframes fold {
 		from {
@@ -333,7 +340,7 @@
 		user-select: none;
 		-webkit-user-select: none;
 		-webkit-touch-callout: none;
-		transition: transform 220ms var(--ease-out);
+		transition: transform 200ms var(--ease-out);
 	}
 	.fg.moving {
 		transition: none;
@@ -350,17 +357,17 @@
 		justify-content: center;
 		gap: 4px;
 		background: var(--danger);
-		color: #fff;
+		color: var(--on-danger);
 		font-size: 12px;
 		font-weight: 600;
 	}
 	.remove:active {
-		background: #b02f35;
+		background: var(--danger-press);
 	}
 
 	.grip {
 		flex: none;
-		width: 40px;
+		width: 44px;
 		height: 44px;
 		display: flex;
 		align-items: center;
@@ -387,7 +394,7 @@
 		outline: none;
 		border-radius: 8px;
 		background: var(--elevated);
-		box-shadow: 0 10px 28px #000000b3;
+		box-shadow: 0 10px 28px var(--shadow-lifted);
 	}
 	.item:global(#dnd-action-dragged-el) .fg {
 		background: var(--elevated);

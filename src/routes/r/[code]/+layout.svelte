@@ -4,6 +4,7 @@
 	import { page } from '$app/state';
 	import TabBar from '../../../lib/ui/TabBar.svelte';
 	import Toast from '../../../lib/ui/Toast.svelte';
+	import { MOVE_MS, motion } from '../../../lib/ui/motion';
 	import { createRoomStore, provideRoom } from '../../../lib/client/room.svelte';
 
 	let { data, children } = $props();
@@ -27,10 +28,13 @@
 </script>
 
 {#if room.reconnecting}
-	<div class="reconnecting" role="status" transition:fly={{ y: -24, duration: 200 }}>
+	<div class="reconnecting" role="status" transition:fly={{ y: -24, duration: motion(MOVE_MS) }}>
 		<span class="dot" aria-hidden="true"></span>Reconnecting…
 	</div>
 {/if}
+
+<!-- In standalone mode the page runs under the phone's status bar; this keeps scrolled content from showing through it. -->
+<div class="statusbar" aria-hidden="true"></div>
 
 <main>
 	{@render children()}
@@ -40,6 +44,15 @@
 <TabBar code={data.code} {active} />
 
 <style>
+	.statusbar {
+		position: fixed;
+		top: 0;
+		left: 0;
+		right: 0;
+		z-index: 9;
+		height: var(--safe-top);
+		background: var(--bg);
+	}
 	main {
 		min-height: 100dvh;
 		padding-top: var(--safe-top);

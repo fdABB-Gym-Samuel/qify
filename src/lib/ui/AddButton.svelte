@@ -55,7 +55,7 @@
 		display: grid;
 		place-items: center;
 		border-radius: 50%;
-		color: #d9d9d9;
+		color: var(--icon-1);
 		transition: color 120ms;
 	}
 	.add.done {

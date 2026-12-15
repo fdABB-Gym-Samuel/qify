@@ -127,7 +127,7 @@
 		aspect-ratio: 1;
 		align-self: center;
 		border-radius: 8px;
-		box-shadow: 0 16px 40px #00000099;
+		box-shadow: 0 16px 40px var(--shadow);
 	}
 	.meta {
 		display: flex;
@@ -208,11 +208,11 @@
 		min-height: 44px;
 		padding: 0 16px;
 		border-radius: 22px;
-		box-shadow: inset 0 0 0 1px #ffffff40;
+		box-shadow: inset 0 0 0 1px var(--hairline);
 		font-size: 14px;
 		font-weight: 600;
 	}
 	.open:active {
-		background: #ffffff0f;
+		background: var(--press);
 	}
 </style>

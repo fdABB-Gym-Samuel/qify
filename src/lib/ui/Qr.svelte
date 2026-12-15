@@ -34,7 +34,7 @@
 		flex: none;
 		padding: 12px;
 		border-radius: 12px;
-		background: #fff;
+		background: var(--qr-bg);
 	}
 	.qr :global(svg) {
 		display: block;

@@ -13,7 +13,7 @@
 {:else}
 	<span class="pill">
 		<Clock size={15} strokeWidth={2} />
-		<span class="num">{eta === 'next' ? "You're up next" : `You're up in ${eta}`}</span>
+		<span class="num">{eta === 'next' ? "You’re up next" : `You’re up in ${eta}`}</span>
 	</span>
 {/if}
 

@@ -50,7 +50,7 @@
 		aspect-ratio: 1;
 		overflow: hidden;
 		background: var(--elevated);
-		color: #6f6f6f;
+		color: var(--art-icon);
 		display: grid;
 		place-items: center;
 	}
@@ -72,7 +72,7 @@
 	}
 	@keyframes pulse {
 		50% {
-			background: #303030;
+			background: var(--art-pulse);
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {

@@ -34,7 +34,7 @@
 		display: grid;
 		place-items: center;
 		border-radius: 50%;
-		background: #00000066;
+		background: var(--glass);
 		backdrop-filter: blur(8px);
 		-webkit-backdrop-filter: blur(8px);
 		transition: transform 120ms var(--ease-out);

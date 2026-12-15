@@ -20,14 +20,23 @@ export default defineConfig({
 		projects: [
 			{
 				extends: true,
-				test: { name: 'server', include: ['src/**/*.test.ts'], exclude: ['src/lib/ui/**'] }
+				test: {
+					name: 'server',
+					include: ['src/**/*.test.ts'],
+					exclude: ['src/lib/ui/**', 'src/**/*.ui.test.ts']
+				}
 			},
 			{
 				// Components run against Svelte's browser build in jsdom.
 				extends: true,
 				plugins: [svelteTesting()],
 				resolve: { conditions: ['browser'] },
-				test: { name: 'ui', include: ['src/lib/ui/**/*.test.ts'], environment: 'jsdom' }
+				test: {
+					name: 'ui',
+					// Components, and pages (`*.ui.test.ts` next to the route).
+					include: ['src/lib/ui/**/*.test.ts', 'src/**/*.ui.test.ts'],
+					environment: 'jsdom'
+				}
 			}
 		]
 	}

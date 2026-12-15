@@ -2,12 +2,13 @@
 	/** A member's initial on a color picked from their id, so a person keeps one color everywhere. */
 	let { id, name, size = 18 }: { id: string; name: string; size?: number } = $props();
 
-	const COLORS = ['#7fb8f0', '#f7a0b4', '#f5d36a', '#c9a3f5', '#6fdcb0', '#f5a66b', '#9fd3e8', '#e3b5f0'];
+	/** How many `--avatar-N` colors theme.css defines. */
+	const COLORS = 8;
 
 	function colorFor(key: string): string {
 		let h = 0;
 		for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) | 0;
-		return COLORS[Math.abs(h) % COLORS.length];
+		return `var(--avatar-${Math.abs(h) % COLORS})`;
 	}
 
 	const initial = $derived((name.trim()[0] ?? '?').toUpperCase());
@@ -29,7 +30,7 @@
 		align-items: center;
 		justify-content: center;
 		border-radius: 50%;
-		color: #0d0d0d;
+		color: var(--on-avatar);
 		font-weight: 700;
 		line-height: 1;
 	}

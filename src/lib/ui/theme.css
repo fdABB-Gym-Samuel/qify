@@ -17,8 +17,59 @@
 	/* Destructive actions (remove, leave, end). Fill takes white text; text sits on --bg. */
 	--danger: #c7363c;
 	--danger-text: #ff7b7b;
+	--danger-press: #b02f35;
+	--on-danger: #ffffff;
 	--warn-tint: #3a2a12;
 	--warn-text: #ffd28a;
+
+	/* The "your next song" card on Mine. */
+	--accent-tint-deep: #16201a;
+	--accent-tint-muted: #9fd8b5;
+
+	/* Greys beyond the palette. */
+	--text-3: #8a8a8a; /* placeholders: 4.9:1 on --surface */
+	--icon-1: #d9d9d9;
+	--art-icon: #6f6f6f; /* decorative only */
+	--art-pulse: #303030;
+	--skeleton: #232323;
+	--skeleton-hi: #2c2c2c;
+	--hero-hi: #3a3a3a;
+	--hero-lo: #262626;
+	/* Secondary text laid over blurred album art. */
+	--text-on-art: #ffffffc7;
+
+	/* White overlays: outlines and pressed states. */
+	--hairline: #ffffff40;
+	--press: #ffffff0f;
+	--press-strong: #ffffff14;
+
+	/* Black overlays: scrims and shadows. */
+	--scrim: #000000a6;
+	--glass: #00000066;
+	--shade: #00000059;
+	--shadow: #00000099;
+	--shadow-lifted: #000000b3;
+
+	/* The search field is a light input on the dark page. */
+	--field: #ffffff;
+	--field-text: #121212;
+	--field-icon: #555555;
+	--field-placeholder: #6a6a6a; /* 5.4:1 on --field */
+	--field-press: #0000000f;
+
+	/* Scanners want a light quiet zone around the QR code. */
+	--qr-bg: #ffffff;
+
+	/* Member avatars: a person keeps one color everywhere. Initials take --on-avatar. */
+	--avatar-0: #7fb8f0;
+	--avatar-1: #f7a0b4;
+	--avatar-2: #f5d36a;
+	--avatar-3: #c9a3f5;
+	--avatar-4: #6fdcb0;
+	--avatar-5: #f5a66b;
+	--avatar-6: #9fd3e8;
+	--avatar-7: #e3b5f0;
+	--on-avatar: #0d0d0d;
 
 	--font: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
 
@@ -138,14 +189,14 @@ img {
 .btn-secondary {
 	background: transparent;
 	color: var(--text);
-	box-shadow: inset 0 0 0 1px #ffffff40;
+	box-shadow: inset 0 0 0 1px var(--hairline);
 }
 .btn-secondary:active {
-	background: #ffffff0f;
+	background: var(--press);
 }
 .btn-danger {
 	background: var(--danger);
-	color: #fff;
+	color: var(--on-danger);
 }
 .btn-secondary:disabled,
 .btn-danger:disabled {

@@ -83,7 +83,7 @@
 	</ol>
 {:catch}
 	<div class="head"></div>
-	<EmptyState icon={CloudOff} title="Couldn't load this album">
+	<EmptyState icon={CloudOff} title="Couldn’t load this album">
 		<button class="btn btn-secondary" onclick={() => invalidate('catalog:album')}>Try again</button>
 	</EmptyState>
 {/await}
@@ -107,7 +107,7 @@
 		overflow: hidden;
 		min-height: 72px;
 		padding: 64px 16px 8px;
-		background: linear-gradient(180deg, #2a2a2a 0%, var(--bg) 100%);
+		background: linear-gradient(180deg, var(--hero-lo) 0%, var(--bg) 100%);
 	}
 	/* The cover, blurred, tints the header and fades into the page. */
 	.backdrop {
@@ -128,7 +128,7 @@
 		aspect-ratio: 1;
 		margin: 0 auto;
 		border-radius: 6px;
-		box-shadow: 0 14px 36px #00000099;
+		box-shadow: 0 14px 36px var(--shadow);
 	}
 	.titles {
 		margin-top: 20px;
@@ -147,7 +147,7 @@
 	}
 	.sub {
 		margin-top: 4px;
-		color: #d0d0d0;
+		color: var(--text-on-art);
 		font-size: 13px;
 		line-height: 18px;
 	}
@@ -159,12 +159,12 @@
 		margin-top: 14px;
 		padding: 0 16px;
 		border-radius: 22px;
-		box-shadow: inset 0 0 0 1px #ffffff40;
+		box-shadow: inset 0 0 0 1px var(--hairline);
 		font-size: 14px;
 		font-weight: 600;
 	}
 	.open:active {
-		background: #ffffff0f;
+		background: var(--press);
 	}
 
 	ol {

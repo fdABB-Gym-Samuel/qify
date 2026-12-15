@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+	<!-- Qify's mark: a record whose tail runs out like a queue, so it reads as a Q. Original; accent #2fd67a on #121212. -->
+	<rect width="512" height="512" rx="112" fill="#121212"/>
+	<g>
+		<circle cx="229" cy="256" r="130" fill="none" stroke="#2fd67a" stroke-width="52"/>
+		<circle cx="229" cy="256" r="34" fill="#2fd67a"/>
+		<path d="M229 386 H413" stroke="#2fd67a" stroke-width="52" stroke-linecap="round"/>
+	</g>
+</svg>

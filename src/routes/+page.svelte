@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import Disc3 from '@lucide/svelte/icons/disc-3';
+	import Mark from '../lib/ui/Mark.svelte';
 
 	const CODE_LENGTH = 4;
 
@@ -34,7 +34,7 @@
 
 <div class="landing">
 	<div class="brand">
-		<span class="mark"><Disc3 size={30} strokeWidth={2} /></span>
+		<Mark size={44} />
 		<h1>Qify</h1>
 	</div>
 
@@ -76,15 +76,6 @@
 		justify-content: center;
 		gap: 12px;
 	}
-	.mark {
-		width: 48px;
-		height: 48px;
-		border-radius: 50%;
-		display: grid;
-		place-items: center;
-		background: var(--accent);
-		color: var(--on-accent);
-	}
 	h1 {
 		font-size: 40px;
 		font-weight: 800;
@@ -122,7 +113,7 @@
 		transition: box-shadow 120ms;
 	}
 	input::placeholder {
-		color: #8a8a8a;
+		color: var(--text-3);
 		font-size: 16px;
 		font-weight: 500;
 		letter-spacing: 0;

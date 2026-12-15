@@ -14,7 +14,7 @@ export async function addTrack(code: string, track: CatalogTrack): Promise<strin
 	} catch (e) {
 		// A lost session is already sending us to the join page.
 		if (!(e instanceof ApiError && e.error === 'unauthorized')) {
-			toast.show({ kind: 'note', text: "Couldn't add that. Try again." });
+			toast.show({ kind: 'note', text: "Couldn’t add that. Try again." });
 		}
 		return null;
 	}

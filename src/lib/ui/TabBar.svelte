@@ -50,7 +50,7 @@
 		gap: 4px;
 		min-width: 44px;
 		color: var(--icon-2);
-		font-size: 11px;
+		font-size: 12px;
 		font-weight: 500;
 		letter-spacing: 0.01em;
 		transition: color 120ms;

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { fade, fly } from 'svelte/transition';
+	import { LEAVE_MS, MOVE_MS, motion } from './motion';
 
 	/**
 	 * A bottom sheet over everything (tab bar included). Closes on Escape or a tap outside, and
@@ -45,7 +46,7 @@
 <svelte:window {onkeydown} />
 
 {#if open}
-	<div class="backdrop" aria-hidden="true" onclick={onclose} transition:fade={{ duration: 180 }}></div>
+	<div class="backdrop" aria-hidden="true" onclick={onclose} transition:fade={{ duration: motion(MOVE_MS) }}></div>
 	<div
 		class="sheet"
 		role="dialog"
@@ -53,8 +54,8 @@
 		aria-labelledby={id}
 		tabindex="-1"
 		{@attach focusOnOpen}
-		in:fly={{ y: 240, duration: 280, easing: easeOut }}
-		out:fly={{ y: 240, duration: 200 }}
+		in:fly={{ y: 240, duration: motion(MOVE_MS), easing: easeOut }}
+		out:fly={{ y: 240, duration: motion(LEAVE_MS) }}
 	>
 		<span class="grabber" aria-hidden="true"></span>
 		<h2 {id}>{title}</h2>
@@ -67,7 +68,7 @@
 		position: fixed;
 		inset: 0;
 		z-index: 30;
-		background: #000000a6;
+		background: var(--scrim);
 	}
 	.sheet {
 		position: fixed;
@@ -83,7 +84,7 @@
 		padding: 8px 16px calc(16px + var(--safe-bottom));
 		border-radius: 16px 16px 0 0;
 		background: var(--elevated);
-		box-shadow: 0 -12px 32px #00000080;
+		box-shadow: 0 -12px 32px var(--shadow);
 	}
 	.sheet:focus {
 		outline: none;
@@ -94,7 +95,7 @@
 		height: 4px;
 		margin: 0 auto 14px;
 		border-radius: 2px;
-		background: #ffffff3d;
+		background: var(--hairline);
 	}
 	h2 {
 		padding: 0 4px;

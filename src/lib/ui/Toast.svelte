@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { fly } from 'svelte/transition';
 	import Art from './Art.svelte';
+	import { LEAVE_MS, MOVE_MS, motion } from './motion';
 	import { ApiError, post } from '../client/api';
 	import { formatEta } from '../client/format';
 	import { useRoom } from '../client/room.svelte';
@@ -29,7 +30,7 @@
 		} catch (e) {
 			if (e instanceof ApiError && e.error === 'unauthorized') return;
 			const late = e instanceof ApiError && (e.error === 'locked' || e.error === 'not_found');
-			toast.show({ kind: 'note', text: late ? 'Too late to undo' : "Couldn't undo. Try again." });
+			toast.show({ kind: 'note', text: late ? 'Too late to undo' : "Couldn’t undo. Try again." });
 		} finally {
 			undoing = false;
 		}
@@ -40,8 +41,8 @@
 	{#each t ? [t] : [] as item (item.id)}
 		<div
 			class={['toast', item.kind]}
-			in:fly={{ y: 24, duration: 260, easing: (x) => 1 - (1 - x) ** 3 }}
-			out:fly={{ y: 24, duration: 180 }}
+			in:fly={{ y: 24, duration: motion(MOVE_MS), easing: (x) => 1 - (1 - x) ** 3 }}
+			out:fly={{ y: 24, duration: motion(LEAVE_MS) }}
 		>
 			{#if item.kind === 'added'}
 				<Art src={item.artUrl} size={32} />
@@ -73,7 +74,7 @@
 		min-height: 52px;
 		padding: 0 4px 0 10px;
 		border-radius: 10px;
-		box-shadow: 0 8px 24px #00000099;
+		box-shadow: 0 8px 24px var(--shadow);
 		pointer-events: auto;
 	}
 	.toast.added {
@@ -108,7 +109,7 @@
 		color: var(--on-accent);
 	}
 	.undo:active {
-		background: #06140b1a;
+		background: color-mix(in srgb, var(--on-accent) 10%, transparent);
 	}
 	.undo:disabled {
 		opacity: 0.55;

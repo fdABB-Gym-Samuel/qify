@@ -9,9 +9,10 @@
 	let name = $state(untrack(() => form?.name ?? ''));
 	let submitting = $state(false);
 	const ready = $derived(name.trim().length > 0 && !submitting);
-	// The server's message stays until they change the name.
+	// The server's message stays until they change the name, and is hidden while a new try is in
+	// flight (until its result replaces `form`).
 	let edited = $state(false);
-	const error = $derived(edited ? null : (form?.error ?? null));
+	const error = $derived(edited || submitting ? null : (form?.error ?? null));
 </script>
 
 <svelte:head><title>Join {data.code} · Qify</title></svelte:head>
@@ -96,7 +97,7 @@
 		transition: box-shadow 120ms;
 	}
 	input::placeholder {
-		color: #8a8a8a;
+		color: var(--text-3);
 		font-weight: 500;
 	}
 	input:focus {

@@ -13,6 +13,7 @@ import { load as layoutLoad } from './r/[code]/+layout.server';
 import { GET as events } from './r/[code]/events/+server';
 import { GET as apiGet, POST as apiPost } from './r/[code]/api/[action]/+server';
 import { GET as catalogGet } from './api/catalog/[kind]/+server';
+import { GET as lyricsGet } from './api/lyrics/+server';
 
 const cfg = loadConfig({
 	ORIGIN: 'http://localhost:5173',
@@ -42,6 +43,7 @@ const fakeFetch: typeof fetch = async (input, init) => {
 		if (id === 'Z'.repeat(22)) return res({ error: {} }, 404);
 		return res({ type: 'track', id, uri: `spotify:track:${id}`, name: 'Real Title', duration_ms: 200000, is_playable: id !== 'U'.repeat(22), artists: [{ name: 'Real' }], album: { id: 'al', images: [{ url: 'https://img/real' }] } });
 	}
+	if (url.includes('lrclib.net/api/get')) return res({ instrumental: false, plainLyrics: 'La la', syncedLyrics: '[00:01.00] La la' });
 	if (url.includes('/v1/search')) return res({ tracks: { items: [] } });
 	return res({}, 404);
 };
@@ -282,6 +284,17 @@ describe('routes', () => {
 		const ok = await (catalogGet as any)(ev({ params: { kind: 'search' }, url: 'http://x/api/catalog/search?q=a', cookie }));
 		expect(ok.status).toBe(200);
 		const bad = await (catalogGet as any)(ev({ params: { kind: 'album' }, url: 'http://x/?id=../x', cookie }));
+		expect(bad.status).toBe(400);
+	});
+
+	it('lyrics requires a member and a well-formed song', async () => {
+		const { cookie } = newRoom();
+		const url = 'http://x/api/lyrics?title=Song&artists=Real&durationMs=200000';
+		expect((await (lyricsGet as any)(ev({ url }))).status).toBe(403);
+		const ok = await (lyricsGet as any)(ev({ url, cookie }));
+		expect(ok.status).toBe(200);
+		expect(await ok.json()).toEqual({ instrumental: false, plain: 'La la', synced: [{ ms: 1000, text: 'La la' }] });
+		const bad = await (lyricsGet as any)(ev({ url: 'http://x/api/lyrics?title=Song&artists=Real&durationMs=abc', cookie }));
 		expect(bad.status).toBe(400);
 	});
 

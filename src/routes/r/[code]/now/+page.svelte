@@ -6,6 +6,7 @@
 	import Art from '../../../../lib/ui/Art.svelte';
 	import Avatar from '../../../../lib/ui/Avatar.svelte';
 	import EmptyState from '../../../../lib/ui/EmptyState.svelte';
+	import Lyrics from '../../../../lib/ui/Lyrics.svelte';
 	import Progress from '../../../../lib/ui/Progress.svelte';
 	import Skeleton from '../../../../lib/ui/Skeleton.svelte';
 	import { useRoom } from '../../../../lib/client/room.svelte';
@@ -88,6 +89,8 @@
 				</a>
 			{/if}
 		</div>
+
+		<Lyrics song={np} progressMs={progress} />
 	</div>
 {/if}
 

@@ -69,3 +69,15 @@ export interface AlbumPage {
 	artUrl: string | null;
 	tracks: CatalogTrack[];
 }
+
+export interface LyricLine {
+	ms: number;
+	text: string;
+}
+
+/** Lyrics from LRCLIB. `synced` lines are timed; a blank line is a break between verses. */
+export interface Lyrics {
+	instrumental: boolean;
+	plain: string | null;
+	synced: LyricLine[] | null;
+}

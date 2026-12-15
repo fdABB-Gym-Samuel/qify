@@ -5,6 +5,7 @@ import { EngineRunner, type Timers } from './engine/runner';
 import { RoomHub } from './rooms';
 import { SESSION_COOKIE, verify } from './session';
 import { HostTokens } from './spotify/auth';
+import { createLyrics } from './lyrics';
 import { createCatalog } from './spotify/catalog';
 import type { Fetch } from './spotify/http';
 import { spotifyPlayer } from './spotify/player';
@@ -21,6 +22,7 @@ export function createApp({ db, fetch: f, now, config, timers }: AppDeps) {
 	const hub = new RoomHub(db, now);
 	const tokens = new HostTokens(db, config, f, now);
 	const catalog = createCatalog(config, f, now, config.market);
+	const lyrics = createLyrics(f);
 	const runner = new EngineRunner(
 		hub,
 		(roomId) => {
@@ -32,7 +34,7 @@ export function createApp({ db, fetch: f, now, config, timers }: AppDeps) {
 		timers
 	);
 	for (const id of hub.openRoomIds()) runner.start(id);
-	return { db, hub, tokens, catalog, runner, config, fetch: f, now };
+	return { db, hub, tokens, catalog, lyrics, runner, config, fetch: f, now };
 }
 
 export type App = ReturnType<typeof createApp>;

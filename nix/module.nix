@@ -2,7 +2,10 @@ self:
 { config, lib, pkgs, ... }:
 let
   cfg = config.services.qify;
-  host = lib.removePrefix "https://" (lib.removePrefix "http://" cfg.origin);
+  # Host part of the origin (a stray path is rejected by an assertion below).
+  host = builtins.head (
+    lib.splitString "/" (lib.removePrefix "https://" (lib.removePrefix "http://" cfg.origin))
+  );
 in
 {
   options.services.qify = {
@@ -34,10 +37,13 @@ in
     };
 
     environmentFile = lib.mkOption {
-      type = lib.types.path;
+      # A string, not a path: a Nix path literal would be copied into the world-readable store.
+      type = lib.types.pathWith { absolute = true; inStore = false; };
+      example = "/run/secrets/qify.env";
       description = ''
-        File with SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET and SESSION_SECRET
-        as KEY=value lines. Keep it out of the Nix store.
+        Absolute path, outside the Nix store, of a file with SPOTIFY_CLIENT_ID,
+        SPOTIFY_CLIENT_SECRET and SESSION_SECRET as KEY=value lines (e.g. from
+        sops-nix or agenix). Give it as a string, not a Nix path literal.
       '';
     };
 
@@ -49,6 +55,17 @@ in
   };
 
   config = lib.mkIf cfg.enable {
+    assertions = [
+      {
+        assertion = builtins.match "https?://[^/]+" cfg.origin != null;
+        message = "services.qify.origin must be scheme://host[:port] with no path or trailing slash, e.g. https://qify.example.com (got ${cfg.origin}).";
+      }
+      {
+        assertion = cfg.nginx.enable -> lib.hasPrefix "https://" cfg.origin;
+        message = "services.qify.origin must start with https:// when services.qify.nginx.enable is set (nginx forces SSL).";
+      }
+    ];
+
     systemd.services.qify = {
       description = "Qify";
       wantedBy = [ "multi-user.target" ];

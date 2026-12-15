@@ -14,6 +14,11 @@
 	--accent-tint: #1f3d2b;
 	--accent-tint-text: #bfeccf;
 	--track: #ffffff26;
+	/* Destructive actions (remove, leave, end). Fill takes white text; text sits on --bg. */
+	--danger: #c7363c;
+	--danger-text: #ff7b7b;
+	--warn-tint: #3a2a12;
+	--warn-text: #ffd28a;
 
 	--font: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
 
@@ -137,6 +142,16 @@ img {
 }
 .btn-secondary:active {
 	background: #ffffff0f;
+}
+.btn-danger {
+	background: var(--danger);
+	color: #fff;
+}
+.btn-secondary:disabled,
+.btn-danger:disabled {
+	opacity: 0.55;
+	cursor: default;
+	transform: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

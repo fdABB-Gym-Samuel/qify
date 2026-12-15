@@ -12,6 +12,15 @@
 	const room = provideRoom(createRoomStore(untrack(() => data.code)));
 	onMount(() => room.connect());
 
+	// Removed by the host, or the room was ended: nothing here is theirs to use any more.
+	$effect(() => {
+		const v = room.view;
+		if (!v) return;
+		// The host is the one who ends a room, so they need no notice.
+		if (v.status === 'ended') room.depart(v.me.isHost ? '/' : '/?gone=1');
+		else if (!v.members.some((m) => m.id === v.me.id)) room.depart(`/join/${v.code}`);
+	});
+
 	const section = $derived(page.url.pathname.split('/')[3] ?? null);
 	// Artist and album pages are reached from Search.
 	const active = $derived(section === 'artist' || section === 'album' ? 'search' : section);

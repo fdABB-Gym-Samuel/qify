@@ -9,15 +9,12 @@
 		class: className = ''
 	}: { src: string | null; size?: number | string; radius?: number; class?: string } = $props();
 
-	let loaded = $state(false);
-	let failed = $state(false);
-
-	// Reset when the row is reused for another song.
-	$effect.pre(() => {
-		void src;
-		loaded = false;
-		failed = false;
-	});
+	// Keyed by the URL, so a row reused for another song starts over, while a new object for the
+	// same song (every server update) keeps its image showing.
+	let loadedSrc = $state<string | null>(null);
+	let failedSrc = $state<string | null>(null);
+	const loaded = $derived(src !== null && loadedSrc === src);
+	const failed = $derived(src !== null && failedSrc === src);
 
 	const dim = $derived(typeof size === 'number' ? `${size}px` : size);
 	const iconSize = $derived(typeof size === 'number' ? Math.round(size * 0.42) : 40);
@@ -38,8 +35,8 @@
 			decoding="async"
 			draggable="false"
 			class:loaded
-			onload={() => (loaded = true)}
-			onerror={() => (failed = true)}
+			onload={() => (loadedSrc = src)}
+			onerror={() => (failedSrc = src)}
 		/>
 	{:else}
 		<Music size={iconSize} strokeWidth={1.75} />

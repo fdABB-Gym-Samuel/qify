@@ -18,6 +18,7 @@ export function createRoomStore(code: string) {
 	let connected = $state(false);
 	let clock = $state(Date.now());
 	let startedAt = $state(Infinity);
+	let departing = false;
 	/** Optimistic likes: songId → liked, until the server agrees or the request fails. */
 	const pending = $state<Record<string, boolean>>({});
 
@@ -61,6 +62,13 @@ export function createRoomStore(code: string) {
 			delete pending[song.id];
 			throw e;
 		}
+	}
+
+	/** Leaves the room's pages with a full load (after Leave, End, removal or the room ending). */
+	function depart(href: string): void {
+		if (departing) return;
+		departing = true;
+		location.assign(href);
 	}
 
 	function connect(): () => void {
@@ -145,6 +153,7 @@ export function createRoomStore(code: string) {
 			return progressMs;
 		},
 		setLiked,
+		depart,
 		connect
 	};
 }

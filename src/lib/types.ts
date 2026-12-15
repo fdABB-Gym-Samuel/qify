@@ -11,6 +11,8 @@ export interface SongView {
 	mine: boolean;
 	etaMs: number;
 	locked: boolean;
+	/** The adder left and the song stayed for its likers. It is in no one's lane, so it cannot be reordered. */
+	orphan: boolean;
 }
 
 export interface RoomView {

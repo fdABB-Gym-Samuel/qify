@@ -205,4 +205,21 @@ describe('RoomHub', () => {
 		expect(v.upNext).toMatchObject({ id: 's1', locked: true });
 		expect(v.later).toEqual([]);
 	});
+
+	it('marks a song whose adder left (kept for its likers) as an orphan, even after they rejoin', () => {
+		const hub = mk();
+		const { roomId, memberId: host } = hub.createRoom('h1', 'Host');
+		hub.dispatch(roomId, { type: 'join', memberId: 'g1', name: 'Guest', isHost: false });
+		hub.dispatch(roomId, addEv('s1', 'g1'));
+		hub.dispatch(roomId, addEv('s2', host));
+		hub.dispatch(roomId, { type: 'like', memberId: host, songId: 's1' });
+		expect(hub.view(roomId, 'g1').later.find((s) => s.id === 's1')).toMatchObject({ mine: true, orphan: false });
+
+		hub.dispatch(roomId, { type: 'leave', memberId: 'g1' });
+		hub.dispatch(roomId, { type: 'join', memberId: 'g1', name: 'Guest', isHost: false });
+		hub.dispatch(roomId, addEv('s3', 'g1'));
+		const later = hub.view(roomId, 'g1').later;
+		expect(later.find((s) => s.id === 's1')).toMatchObject({ mine: true, orphan: true });
+		expect(later.find((s) => s.id === 's3')).toMatchObject({ mine: true, orphan: false });
+	});
 });

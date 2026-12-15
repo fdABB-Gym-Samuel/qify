@@ -28,7 +28,8 @@ export function buildView(room: Room, memberId: string, nowMs: number): RoomView
 			likedByMe: s.likers.includes(memberId),
 			mine: s.adderId === memberId,
 			etaMs: eta.get(s.id) ?? 0,
-			locked: s.id === q.lockedId
+			locked: s.id === q.lockedId,
+			orphan: s.orphanStart !== null
 		};
 	};
 
@@ -53,6 +54,7 @@ export function buildView(room: Room, memberId: string, nowMs: number): RoomView
 				mine: false,
 				etaMs: 0,
 				locked: false,
+				orphan: false,
 				progressMs,
 				at: np.at
 			};

@@ -223,6 +223,17 @@ describe('routes', () => {
 		expect(await r.json()).toEqual({ error: 'no_device' });
 	});
 
+	it('host commands in the wrong room state are 409', async () => {
+		const { code, cookie, roomId } = newRoom();
+		app.tokens.save('host1', 'Hosty', { accessToken: 'AT', refreshToken: 'RT', expiresAt: Date.now() + 3_600_000 });
+		const r = await post(code, 'resume', cookie);
+		expect(r.status).toBe(409);
+		expect(await r.json()).toEqual({ error: 'locked' });
+		expect(app.hub.get(roomId)!.status).toBe('not_started');
+		expect((await post(code, 'start', cookie)).status).toBe(204);
+		expect((await post(code, 'start', cookie)).status).toBe(409);
+	});
+
 	it('leave then join with the same cookie keeps memberId and committed', async () => {
 		const { code, roomId } = newRoom();
 		const g = await guestJoin(code);

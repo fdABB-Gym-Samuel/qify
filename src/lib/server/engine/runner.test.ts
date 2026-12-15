@@ -306,4 +306,42 @@ describe('EngineRunner', () => {
 		expect(hub.get(roomId)!.queue.lockedId).toBe('s1');
 		expect(hub.get(roomId)!.engine.expectedStartAt).toBe(t + 120_000);
 	});
+
+	it('hostCommand start failure puts the room back to not_started and stops the engine', async () => {
+		const { hub, roomId, memberId, player, timers, runner } = setup('not_started');
+		hub.dispatch(roomId, addEv('s1', memberId));
+		player.fail.play = new SpotifyError('no active device', 404, 'no_device');
+		await expect(runner.hostCommand(roomId, 'start')).rejects.toThrow();
+		const room = hub.get(roomId)!;
+		expect(room.status).toBe('not_started');
+		expect(room.queue.lockedId).toBeNull();
+		expect(mergedQueue(room.queue)).toEqual(['s1']);
+		expect(room.engineError).toBe('no_device');
+		expect(timers.pending).toEqual([]);
+	});
+
+	it('host commands are refused in the wrong room state', async () => {
+		const { hub, roomId, memberId, player, runner } = setup('not_started');
+		hub.dispatch(roomId, addEv('s1', memberId));
+		const refused = (cmd: 'start' | 'pause' | 'resume' | 'skip') =>
+			expect(runner.hostCommand(roomId, cmd)).rejects.toMatchObject({ code: 'locked' });
+		await refused('pause');
+		await refused('resume');
+		await refused('skip');
+		expect(hub.get(roomId)!.status).toBe('not_started');
+		await runner.hostCommand(roomId, 'start');
+		await refused('start');
+		await refused('resume');
+		await runner.hostCommand(roomId, 'pause');
+		await refused('pause');
+		expect(player.actions()).toEqual([['play', uri('s1'), 'dev1'], ['pause']]);
+	});
+
+	it('pause when Spotify is already paused counts as paused', async () => {
+		const { hub, roomId, player, runner } = setup();
+		player.fail.pause = new SpotifyError('spotify 403', 403, 'http');
+		await runner.hostCommand(roomId, 'pause');
+		expect(hub.get(roomId)!.status).toBe('paused');
+		expect(hub.get(roomId)!.engineError).toBeNull();
+	});
 });

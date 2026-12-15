@@ -1,3 +1,4 @@
+import { QueueError } from '../queue/reducer';
 import { mergedQueue } from '../queue/tags';
 import type { Room, RoomHub } from '../rooms';
 import { SpotifyError } from '../spotify/http';
@@ -83,17 +84,32 @@ export class EngineRunner {
 		}
 		switch (cmd) {
 			case 'start': {
+				requireStatus(room, 'not_started');
 				this.hub.update(roomId, { status: 'live' });
 				this.start(roomId);
 				const head = room.queue.lockedId ?? mergedQueue(room.queue)[0];
-				if (head) await this.lockAndPlay(roomId, head, room.deviceId);
+				try {
+					if (head) await this.lockAndPlay(roomId, head, room.deviceId);
+				} catch (e) {
+					// Nothing started: let the host fix the device and press Start again.
+					this.hub.update(roomId, { status: 'not_started' });
+					this.stop(roomId);
+					throw e;
+				}
 				break;
 			}
 			case 'pause':
-				await player.pause();
+				requireStatus(room, 'live');
+				try {
+					await player.pause();
+				} catch (e) {
+					// Spotify answers 403 (restriction) when it is already paused.
+					if (!(e instanceof SpotifyError && e.status === 403 && e.reason === 'http')) throw e;
+				}
 				this.hub.update(roomId, { status: 'paused' });
 				break;
 			case 'resume': {
+				requireStatus(room, 'paused');
 				// Live first: if Spotify has nothing to resume, the engine auto-starts the queue.
 				const engine: EngineState = { ...room.engine, expectedStartAt: null };
 				this.hub.update(roomId, { status: 'live', engine });
@@ -101,6 +117,7 @@ export class EngineRunner {
 				break;
 			}
 			case 'skip':
+				requireStatus(room, 'live', 'paused');
 				if (room.queue.lockedId) {
 					await player.next();
 				} else {
@@ -294,4 +311,9 @@ function nowPlayingOf(p: PlaybackSnapshot | null, now: number): Room['nowPlaying
 		progressMs: p.progressMs,
 		at: now
 	};
+}
+
+/** Host commands only make sense in some room states; the UI hides the others. */
+function requireStatus(room: Room, ...allowed: Room['status'][]): void {
+	if (!allowed.includes(room.status)) throw new QueueError('locked', `room is ${room.status}`);
 }

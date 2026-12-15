@@ -14,6 +14,8 @@ export interface EngineState {
 	lastProgressMs: number;
 	/** Last time Spotify was seen playing (coarse, see PLAYING_MARK_MS); drives auto-end. */
 	lastPlayingAt: number | null;
+	/** Consecutive ticks Spotify reported nothing playing; a single blip must not auto-start. */
+	stoppedTicks: number;
 }
 
 export type Action =
@@ -26,8 +28,14 @@ export const LOCK_AT_MS = 30_000,
 	LOST_AFTER_MS = 90_000;
 /** Below this remaining time, poll every second. */
 export const FAST_POLL_MS = 45_000;
-/** A same-uri progress drop larger than this counts as the track starting again. */
-export const RESTART_DROP_MS = 5000;
+/**
+ * A same-uri progress drop larger than RESTART_DROP_MS, landing within the first
+ * RESTART_WITHIN_MS, counts as the track starting again (a drop to later is a seek back).
+ */
+export const RESTART_DROP_MS = 5000,
+	RESTART_WITHIN_MS = 15_000;
+/** A track stopped this close to its end ran out rather than being paused. */
+export const END_TOLERANCE_MS = 3000;
 /** Don't re-issue play for a song we just told Spotify to play. */
 export const RETRY_PLAY_MS = 10_000;
 /** lastPlayingAt is refreshed at most this often, so it doesn't force a DB write every tick. */
@@ -39,7 +47,8 @@ export function initialEngine(): EngineState {
 		expectedStartAt: null,
 		lastTrackUri: null,
 		lastProgressMs: 0,
-		lastPlayingAt: null
+		lastPlayingAt: null,
+		stoppedTicks: 0
 	};
 }
 
@@ -54,11 +63,12 @@ export function normalizeEngine(raw: unknown): EngineState {
 		expectedStartAt: num(e.expectedStartAt),
 		lastTrackUri: typeof e.lastTrackUri === 'string' ? e.lastTrackUri : null,
 		lastProgressMs: num(e.lastProgressMs) ?? 0,
-		lastPlayingAt: num(e.lastPlayingAt)
+		lastPlayingAt: num(e.lastPlayingAt),
+		stoppedTicks: num(e.stoppedTicks) ?? 0
 	};
 }
 
-/** True when the parts worth persisting differ (lastProgressMs changes every tick and is not). */
+/** True when the durable parts are equal (lastProgressMs and stoppedTicks change per tick). */
 export function sameDurableEngine(a: EngineState, b: EngineState): boolean {
 	return (
 		a.lockedAt === b.lockedAt &&
@@ -70,8 +80,27 @@ export function sameDurableEngine(a: EngineState, b: EngineState): boolean {
 
 const remainingOf = (p: PlaybackSnapshot) => Math.max(0, p.durationMs - p.progressMs);
 
+
 export function nextDelayMs(p: PlaybackSnapshot | null): 1000 | 3000 {
 	return p && p.isPlaying && p.trackUri && remainingOf(p) < FAST_POLL_MS ? 1000 : 3000;
+}
+
+/**
+ * True when the locked song is overdue by LOST_AFTER_MS. The runner then reads Spotify's queue
+ * (`upcoming` for planTick): a song still queued there is waiting, not lost.
+ */
+export function lostCheckDue(
+	status: Room['status'],
+	queue: QueueState,
+	engine: EngineState,
+	now: number
+): boolean {
+	return (
+		status === 'live' &&
+		queue.lockedId !== null &&
+		engine.expectedStartAt !== null &&
+		now > engine.expectedStartAt + LOST_AFTER_MS
+	);
 }
 
 export function planTick(input: {
@@ -81,10 +110,13 @@ export function planTick(input: {
 	playback: PlaybackSnapshot | null;
 	deviceId: string | null;
 	now: number;
+	/** Track uris in Spotify's queue; read only when lostCheckDue. */
+	upcoming?: string[];
 }): { actions: Action[]; engine: EngineState } {
 	const { status, engine: prev, playback: p, deviceId, now } = input;
 	const actions: Action[] = [];
 	let q = input.queue;
+	const stopped = !p || !p.isPlaying;
 	const engine: EngineState = {
 		...prev,
 		lastTrackUri: p?.trackUri ?? null,
@@ -92,7 +124,8 @@ export function planTick(input: {
 		lastPlayingAt:
 			p?.isPlaying && (prev.lastPlayingAt === null || now - prev.lastPlayingAt >= PLAYING_MARK_MS)
 				? now
-				: (prev.lastPlayingAt ?? now)
+				: (prev.lastPlayingAt ?? now),
+		stoppedTicks: stopped ? prev.stoppedTicks + 1 : 0
 	};
 	const done = () => {
 		if (q.lockedId === null) {
@@ -111,18 +144,28 @@ export function planTick(input: {
 	// 1. Track changes (live or paused: a song can start and be paused between two ticks).
 	if (p?.trackUri) {
 		const changed = p.trackUri !== prev.lastTrackUri;
-		const restarted = !changed && p.progressMs < prev.lastProgressMs - RESTART_DROP_MS;
+		const restarted =
+			!changed &&
+			p.progressMs < prev.lastProgressMs - RESTART_DROP_MS &&
+			p.progressMs < RESTART_WITHIN_MS;
 		const locked = q.lockedId ? q.songs[q.lockedId] : null;
 		const playing = q.playingId ? q.songs[q.playingId] : null;
 		if (locked && p.trackUri === locked.trackUri && (changed || restarted)) {
 			dispatch({ type: 'playing', songId: locked.id });
 		} else if (changed && playing && p.trackUri !== playing.trackUri) {
 			dispatch({ type: 'foreign' });
+		} else if (restarted && playing && locked) {
+			// Our song again while a different one is locked: a stray copy in Spotify's queue.
+			dispatch({ type: 'foreign' });
 		}
 	}
 
 	const midTrack =
-		!!p && !p.isPlaying && !!p.trackUri && p.progressMs > 0 && p.progressMs < p.durationMs;
+		!!p &&
+		!p.isPlaying &&
+		!!p.trackUri &&
+		p.progressMs > 0 &&
+		p.progressMs < p.durationMs - END_TOLERANCE_MS;
 
 	// 2. Status transitions.
 	if (status === 'paused') {
@@ -136,23 +179,25 @@ export function planTick(input: {
 	}
 
 	// 3. Live.
-	if (
-		q.lockedId &&
-		engine.expectedStartAt !== null &&
-		now > engine.expectedStartAt + LOST_AFTER_MS
-	) {
-		dispatch({ type: 'refundLost', songId: q.lockedId });
-		engine.lockedAt = null;
-		engine.expectedStartAt = null;
+	if (lostCheckDue('live', q, engine, now)) {
+		const lockedUri = q.songs[q.lockedId!].trackUri;
+		if (input.upcoming?.includes(lockedUri)) {
+			// Still in Spotify's queue behind other tracks: it plays after the current one.
+			engine.expectedStartAt = now + (p && !stopped && p.trackUri ? remainingOf(p) : 0);
+		} else {
+			dispatch({ type: 'refundLost', songId: q.lockedId! });
+			engine.lockedAt = null;
+			engine.expectedStartAt = null;
+		}
 	}
 
 	const head = () => mergedQueue(q)[0] as string | undefined;
-	const stopped = !p || !p.isPlaying;
 	if (stopped) {
 		const target = q.lockedId ?? head();
 		const recent =
 			q.lockedId !== null && engine.lockedAt !== null && now - engine.lockedAt < RETRY_PLAY_MS;
-		if (target && !recent) {
+		// One "nothing playing" poll can be a blip; act on the second in a row.
+		if (target && !recent && engine.stoppedTicks >= 2) {
 			actions.push({ type: 'lockAndPlay', songId: target, deviceId });
 			engine.lockedAt = now;
 			engine.expectedStartAt = now;
@@ -163,7 +208,11 @@ export function planTick(input: {
 		}
 	} else if (p.trackUri) {
 		const remaining = remainingOf(p);
-		if (q.lockedId && engine.expectedStartAt === null) engine.expectedStartAt = now + remaining;
+		// Something else plays before the locked song is due (host override, seek back): the
+		// locked song follows it, so it is due when this track ends.
+		if (q.lockedId && (engine.expectedStartAt === null || now < engine.expectedStartAt)) {
+			engine.expectedStartAt = Math.max(engine.expectedStartAt ?? 0, now + remaining);
+		}
 		const next = head();
 		if (!q.lockedId && next && remaining <= LOCK_AT_MS) {
 			actions.push({ type: 'lockAndQueue', songId: next });

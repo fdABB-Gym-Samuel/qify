@@ -6,6 +6,7 @@ import {
 	initialEngine,
 	LOCK_AT_MS,
 	LOST_AFTER_MS,
+	lostCheckDue,
 	nextDelayMs,
 	planTick,
 	type EngineState
@@ -175,9 +176,9 @@ describe('planTick', () => {
 		expect(plan(q, snap(uri('s1'), 10_000), e).actions).toEqual([]);
 	});
 
-	it('stopped with queue → lockAndPlay on deviceId', () => {
+	it('stopped (second poll in a row) with queue → lockAndPlay on deviceId', () => {
 		const q = run(base(), add('s1'));
-		const e = eng({ lastTrackUri: uri('x'), lastProgressMs: 179_000 });
+		const e = eng({ lastTrackUri: uri('x'), lastProgressMs: 179_000, stoppedTicks: 1 });
 		const want = [{ type: 'lockAndPlay', songId: 's1', deviceId: 'dev' }];
 		const r = plan(q, null, e);
 		expect(r.actions).toEqual(want);
@@ -193,11 +194,11 @@ describe('planTick', () => {
 	it('stopped with a locked song plays it, but not again within the retry window', () => {
 		const q = run(base(), add('s1'), { type: 'lock', songId: 's1' });
 		const stopped = snap(uri('x'), 0, 180_000, false);
-		const old = eng({ lockedAt: NOW - 40_000, expectedStartAt: NOW - 10_000 });
+		const old = eng({ lockedAt: NOW - 40_000, expectedStartAt: NOW - 10_000, stoppedTicks: 1 });
 		expect(plan(q, stopped, old).actions).toEqual([
 			{ type: 'lockAndPlay', songId: 's1', deviceId: 'dev' }
 		]);
-		const recent = eng({ lockedAt: NOW - 2000, expectedStartAt: NOW - 2000 });
+		const recent = eng({ lockedAt: NOW - 2000, expectedStartAt: NOW - 2000, stoppedTicks: 1 });
 		expect(plan(q, stopped, recent).actions).toEqual([]);
 	});
 
@@ -260,6 +261,100 @@ describe('planTick', () => {
 		});
 		expect(r.actions).toEqual([{ type: 'dispatch', event: { type: 'refundLost', songId: 's1' } }]);
 		expect(r.engine.lockedAt).toBeNull();
+	});
+
+	it('a single not-playing poll does nothing; the second in a row auto-starts', () => {
+		const q = run(base(), add('s1'));
+		const e = eng({ lastTrackUri: uri('x'), lastProgressMs: 100_000 });
+		const r1 = plan(q, null, e);
+		expect(r1.actions).toEqual([]);
+		expect(r1.engine.stoppedTicks).toBe(1);
+		expect(plan(q, null, r1.engine).actions).toEqual([
+			{ type: 'lockAndPlay', songId: 's1', deviceId: 'dev' }
+		]);
+		// Playing again resets the count.
+		expect(plan(q, snap(uri('x'), 103_000), r1.engine).engine.stoppedTicks).toBe(0);
+	});
+
+	it('a track stopped within the last 3 s is nothing playing, not a pause', () => {
+		const q = run(base(), add('s1'));
+		const e = eng({ lastTrackUri: uri('x'), lastProgressMs: 179_000, stoppedTicks: 1 });
+		expect(plan(q, snap(uri('x'), 179_600, 180_000, false), e).actions).toEqual([
+			{ type: 'lockAndPlay', songId: 's1', deviceId: 'dev' }
+		]);
+		expect(plan(q, snap(uri('x'), 176_000, 180_000, false), e).actions).toEqual([
+			{ type: 'setStatus', status: 'paused' }
+		]);
+	});
+
+	it('a track playing before the locked song is due pushes the deadline to its end', () => {
+		const q = run(base(), add('s1'), { type: 'lock', songId: 's1' });
+		const e = eng({
+			lastTrackUri: uri('x'),
+			lastProgressMs: 160_000,
+			lockedAt: NOW - 10_000,
+			expectedStartAt: NOW + 20_000
+		});
+		// Host plays a 5-minute track over ours: the locked song now follows it.
+		const r = plan(q, snap(uri('f'), 0, 300_000), e);
+		expect(r.engine.expectedStartAt).toBe(NOW + 300_000);
+		// Host seeks back: same.
+		expect(plan(q, snap(uri('x'), 20_000), e).engine.expectedStartAt).toBe(NOW + 160_000);
+		// A track that starts once our song is already due does not push it.
+		const due = { ...e, expectedStartAt: NOW - 1000 };
+		expect(plan(q, snap(uri('a2'), 1000), due).engine.expectedStartAt).toBe(NOW - 1000);
+	});
+
+	it('lost check: a locked song still in Spotify\'s queue waits for the current track', () => {
+		const q = run(base(), add('s1'), { type: 'lock', songId: 's1' });
+		const e = eng({
+			lastTrackUri: uri('h'),
+			lastProgressMs: 60_000,
+			lockedAt: NOW - 200_000,
+			expectedStartAt: NOW - LOST_AFTER_MS - 1000
+		});
+		expect(lostCheckDue('live', q, e, NOW)).toBe(true);
+		expect(lostCheckDue('live', q, { ...e, expectedStartAt: NOW - 1000 }, NOW)).toBe(false);
+		expect(lostCheckDue('paused', q, e, NOW)).toBe(false);
+		const r = planTick({
+			status: 'live',
+			queue: q,
+			engine: e,
+			playback: snap(uri('h'), 63_000),
+			deviceId: 'dev',
+			now: NOW,
+			upcoming: [uri('h2'), uri('s1')]
+		});
+		expect(r.actions).toEqual([]);
+		expect(r.engine.expectedStartAt).toBe(NOW + 117_000);
+		const lost = planTick({
+			status: 'live',
+			queue: q,
+			engine: e,
+			playback: snap(uri('h'), 63_000),
+			deviceId: 'dev',
+			now: NOW,
+			upcoming: [uri('h2')]
+		});
+		expect(lost.actions).toEqual([
+			{ type: 'dispatch', event: { type: 'refundLost', songId: 's1' } }
+		]);
+	});
+
+	it('a stray copy of the just-played song while another is locked is foreign', () => {
+		let q = run(base(), add('b'), add('c'));
+		q = run(q, { type: 'lock', songId: 'b' }, { type: 'playing', songId: 'b' });
+		q = run(q, { type: 'lock', songId: 'c' });
+		const e = eng({
+			lastTrackUri: uri('b'),
+			lastProgressMs: 179_000,
+			lockedAt: NOW - 30_000,
+			expectedStartAt: NOW
+		});
+		const r = plan(q, snap(uri('b'), 1000), e);
+		expect(r.actions).toEqual([{ type: 'dispatch', event: { type: 'foreign' } }]);
+		// Seeking back within it is not a restart.
+		expect(plan(q, snap(uri('b'), 60_000), e).actions).toEqual([]);
 	});
 
 	it('tracks lastPlayingAt while Spotify plays', () => {

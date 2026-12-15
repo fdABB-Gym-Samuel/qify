@@ -64,6 +64,11 @@ class FakePlayer implements PlayerApi {
 		await this.go('state');
 		return this.snapshot;
 	}
+	upcomingUris: string[] = [];
+	async upcoming() {
+		await this.go('upcoming');
+		return this.upcomingUris;
+	}
 	queue = (u: string) => this.go('queue', u);
 	play = (u: string, d: string | null) => this.go('play', u, d);
 	resume = () => this.go('resume');
@@ -72,7 +77,7 @@ class FakePlayer implements PlayerApi {
 	devices = async () => [];
 	transfer = (d: string) => this.go('transfer', d);
 	actions() {
-		return this.calls.filter((c) => c[0] !== 'state');
+		return this.calls.filter((c) => c[0] !== 'state' && c[0] !== 'upcoming');
 	}
 }
 
@@ -284,5 +289,21 @@ describe('EngineRunner', () => {
 		await timers.fire();
 		expect(hub.get(roomId)!.status).toBe('ended');
 		expect(timers.pending).toEqual([]);
+	});
+
+	it('reads Spotify\'s queue only when the locked song is overdue, and keeps it if still queued', async () => {
+		const { hub, roomId, memberId, player, timers, runner } = setup();
+		hub.dispatch(roomId, addEv('s1', memberId));
+		player.snapshot = snap(uri('x'), 160_000);
+		runner.start(roomId);
+		await timers.fire(); // locks s1, due in 20 s
+		expect(player.calls.filter((c) => c[0] === 'upcoming')).toEqual([]);
+		t += 20_000 + 91_000;
+		player.snapshot = snap(uri('h'), 60_000); // a track the host queued in Spotify
+		player.upcomingUris = [uri('s1')];
+		await timers.fire();
+		expect(player.calls.filter((c) => c[0] === 'upcoming')).toHaveLength(1);
+		expect(hub.get(roomId)!.queue.lockedId).toBe('s1');
+		expect(hub.get(roomId)!.engine.expectedStartAt).toBe(t + 120_000);
 	});
 });

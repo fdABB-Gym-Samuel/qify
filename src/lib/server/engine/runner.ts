@@ -2,7 +2,7 @@ import { mergedQueue } from '../queue/tags';
 import type { Room, RoomHub } from '../rooms';
 import { SpotifyError } from '../spotify/http';
 import type { PlaybackSnapshot, PlayerApi } from '../spotify/player';
-import { nextDelayMs, planTick, type Action, type EngineState } from './plan';
+import { lostCheckDue, nextDelayMs, planTick, type Action, type EngineState } from './plan';
 
 export interface Timers {
 	set(fn: () => void, ms: number): unknown;
@@ -182,6 +182,11 @@ export class EngineRunner {
 		}
 		const player = this.playerFor(roomId);
 		const p = await player.state();
+		const due = this.room(roomId);
+		// An overdue locked song may still be waiting in Spotify's queue behind other tracks.
+		const upcoming = lostCheckDue(due.status, due.queue, due.engine, this.now())
+			? await player.upcoming()
+			: undefined;
 		const room = this.room(roomId); // re-read: the queue may have changed while we waited
 		const now = this.now();
 		const plan = planTick({
@@ -190,7 +195,8 @@ export class EngineRunner {
 			engine: room.engine,
 			playback: p,
 			deviceId: room.deviceId,
-			now
+			now,
+			upcoming
 		});
 
 		let failure: unknown = null;

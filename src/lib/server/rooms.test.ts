@@ -192,7 +192,8 @@ describe('RoomHub', () => {
 			expectedStartAt: null,
 			lastTrackUri: null,
 			lastProgressMs: 0,
-			lastPlayingAt: null
+			lastPlayingAt: null,
+			stoppedTicks: 0
 		});
 	});
 

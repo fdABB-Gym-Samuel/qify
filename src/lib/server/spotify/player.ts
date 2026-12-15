@@ -15,6 +15,8 @@ export interface PlaybackSnapshot {
 
 export interface PlayerApi {
 	state(): Promise<PlaybackSnapshot | null>;
+	/** Track uris in Spotify's queue (GET /me/player/queue), next first. */
+	upcoming(): Promise<string[]>;
 	queue(uri: string): Promise<void>;
 	play(uri: string, deviceId: string | null): Promise<void>;
 	resume(): Promise<void>;
@@ -58,6 +60,12 @@ export function spotifyPlayer(hostId: string, tokens: HostTokens, f: Fetch): Pla
 				artists: (item?.artists ?? []).map((a: { name: string }) => a.name).join(', '),
 				artUrl: item?.album?.images?.[0]?.url ?? null
 			};
+		},
+		async upcoming() {
+			const res = await call('GET', '/queue');
+			if (res.status === 204) return [];
+			const s = await res.json();
+			return ((s?.queue ?? []) as { uri?: string }[]).flatMap((i) => (i?.uri ? [i.uri] : []));
 		},
 		async queue(uri) {
 			await call('POST', '/queue', { uri });

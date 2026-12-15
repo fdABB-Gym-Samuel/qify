@@ -53,6 +53,13 @@ describe('player', () => {
 		expect(JSON.parse(calls[4].body!)).toEqual({ device_ids: ['d'], play: false });
 	});
 
+	it('upcoming reads the queue uris; 204 is empty', async () => {
+		const { p, calls } = setup(() => j({ currently_playing: { uri: 'c' }, queue: [{ uri: 'a' }, { uri: 'b' }] }));
+		expect(await p.upcoming()).toEqual(['a', 'b']);
+		expect(`${calls[0].method} ${new URL(calls[0].url).pathname}`).toBe('GET /v1/me/player/queue');
+		expect(await setup(() => new Response(null, { status: 204 })).p.upcoming()).toEqual([]);
+	});
+
 	it('maps errors', async () => {
 		const err = async (res: Response | Error) => {
 			const { p } = setup(() => { if (res instanceof Error) throw res; return res; });

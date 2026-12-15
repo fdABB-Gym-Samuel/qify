@@ -1,0 +1,249 @@
+import { isRedirect } from '@sveltejs/kit';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { createApp, memberFromCookie, setApp, type App } from '../lib/server/app';
+import { openDb } from '../lib/server/db';
+import { loadConfig } from '../lib/server/config';
+import { SESSION_COOKIE, sign } from '../lib/server/session';
+import { GET as health } from './healthz/+server';
+import { GET as login } from './auth/login/+server';
+import { GET as callback } from './auth/callback/+server';
+import { load as joinLoad, actions as joinActions } from './join/[code]/+page.server';
+import { load as layoutLoad } from './r/[code]/+layout.server';
+import { GET as events } from './r/[code]/events/+server';
+import { GET as apiGet, POST as apiPost } from './r/[code]/api/[action]/+server';
+import { GET as catalogGet } from './api/catalog/[kind]/+server';
+
+const cfg = loadConfig({
+	ORIGIN: 'http://localhost:5173',
+	SPOTIFY_CLIENT_ID: 'cid',
+	SPOTIFY_CLIENT_SECRET: 'sec',
+	SESSION_SECRET: 'shh'
+});
+
+const res = (body: unknown, status = 200) =>
+	new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+
+const fakeFetch: typeof fetch = async (input, init) => {
+	const url = String(input instanceof Request ? input.url : input);
+	if (url.endsWith('/api/token')) {
+		const body = String(init?.body);
+		return res(
+			body.includes('authorization_code')
+				? { access_token: 'AT', refresh_token: 'RT', expires_in: 3600 }
+				: { access_token: 'AT', expires_in: 3600 }
+		);
+	}
+	if (url.endsWith('/v1/me')) return res({ id: 'host1', display_name: 'Hosty' });
+	if (url.endsWith('/me/player/devices')) return res({ devices: [{ id: 'd1', name: 'Kitchen', is_active: true }] });
+	if (url.includes('/me/player')) return new Response(null, { status: 204 });
+	if (url.includes('/v1/search')) return res({ tracks: { items: [] } });
+	return res({}, 404);
+};
+
+const noTimers = { set: () => 0, clear: () => {} };
+let app: App;
+beforeEach(() => {
+	app = createApp({ db: openDb(':memory:'), fetch: fakeFetch, now: Date.now, config: cfg, timers: noTimers });
+	setApp(app);
+});
+afterEach(() => setApp(null));
+
+function cookies(initial: Record<string, string> = {}) {
+	const jar = { ...initial };
+	return {
+		jar,
+		get: (n: string) => jar[n],
+		set: (n: string, v: string) => void (jar[n] = v),
+		delete: (n: string) => void delete jar[n]
+	};
+}
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+function ev(opts: {
+	params?: Record<string, string>;
+	url?: string;
+	cookie?: string;
+	body?: unknown;
+	method?: string;
+	form?: Record<string, string>;
+	jar?: ReturnType<typeof cookies>;
+}): any {
+	const jar = opts.jar ?? cookies(opts.cookie ? { [SESSION_COOKIE]: opts.cookie } : {});
+	const init: RequestInit = { method: opts.method ?? 'GET' };
+	if (opts.body !== undefined) init.body = JSON.stringify(opts.body);
+	if (opts.form) init.body = new URLSearchParams(opts.form);
+	return {
+		params: opts.params ?? {},
+		url: new URL(opts.url ?? 'http://localhost:5173/'),
+		request: new Request(opts.url ?? 'http://localhost:5173/', init),
+		cookies: jar,
+		locals: { member: memberFromCookie(app, jar.get(SESSION_COOKIE)) }
+	};
+}
+
+async function redirectOf(fn: () => unknown): Promise<{ status: number; location: string }> {
+	try {
+		await fn();
+	} catch (e) {
+		if (isRedirect(e)) return e;
+		throw e;
+	}
+	throw new Error('expected redirect');
+}
+
+const track = (n = 1) => ({
+	uri: `spotify:track:t${n}`,
+	id: `t${n}`,
+	title: `Song ${n}`,
+	artists: 'Artist',
+	artUrl: null,
+	durationMs: 180_000,
+	albumId: null
+});
+
+function newRoom() {
+	const r = app.hub.createRoom('host1', 'Hosty');
+	return { ...r, cookie: sign(r.roomId, r.memberId, cfg.sessionSecret) };
+}
+async function guestJoin(code: string, name = 'Guest', cookie?: string) {
+	const jar = cookies(cookie ? { [SESSION_COOKIE]: cookie } : {});
+	const r = await redirectOf(() =>
+		(joinActions.default as any)(ev({ params: { code }, form: { name }, method: 'POST', jar }))
+	);
+	return { jar, cookie: jar.get(SESSION_COOKIE)!, location: r.location };
+}
+const post = (code: string, action: string, cookie: string, body: unknown = {}) =>
+	(apiPost as any)(ev({ params: { code, action }, cookie, body, method: 'POST' })) as Promise<Response>;
+
+describe('routes', () => {
+	it('healthz', async () => {
+		const r = (health as any)();
+		expect(r.status).toBe(200);
+		expect(await r.text()).toBe('ok');
+	});
+
+	it('r/* without a valid cookie redirects to join; ended room goes to /?gone=1', async () => {
+		const { code, cookie, roomId } = newRoom();
+		const none = await redirectOf(() => (layoutLoad as any)(ev({ params: { code } })));
+		expect(none).toMatchObject({ status: 302, location: `/join/${code}` });
+		const bad = await redirectOf(() => (layoutLoad as any)(ev({ params: { code }, cookie: cookie.slice(0, -2) + 'xx' })));
+		expect(bad.location).toBe(`/join/${code}`);
+		expect((layoutLoad as any)(ev({ params: { code }, cookie }))).toMatchObject({ code, isHost: true });
+		app.hub.update(roomId, { status: 'ended' });
+		const gone = await redirectOf(() => (layoutLoad as any)(ev({ params: { code }, cookie })));
+		expect(gone).toMatchObject({ status: 302, location: '/?gone=1' });
+		const unknown = await redirectOf(() => (layoutLoad as any)(ev({ params: { code: 'ZZZZ' } })));
+		expect(unknown.location).toBe('/?gone=1');
+		await redirectOf(() => (joinLoad as any)(ev({ params: { code } })));
+	});
+
+	it('join validates name, then add and cross-member remove is forbidden', async () => {
+		const { code, cookie } = newRoom();
+		const r = await (joinActions.default as any)(ev({ params: { code }, form: { name: '  ' }, method: 'POST' }));
+		expect(r.status).toBe(400);
+		const g = await guestJoin(code, ' Bob ');
+		expect(g.location).toBe(`/r/${code}/queue`);
+		expect((await post(code, 'add', cookie, { track: track() })).status).toBe(204);
+		const songId = Object.keys(app.hub.findByCode(code)!.queue.songs)[0];
+		const rm = await post(code, 'remove', g.cookie, { songId });
+		expect(rm.status).toBe(403);
+		expect(await rm.json()).toEqual({ error: 'forbidden' });
+		expect((await post(code, 'add', cookie, { track: { ...track(), durationMs: 0 } })).status).toBe(400);
+		expect((await post(code, 'add', cookie, { track: { ...track(), uri: 'spotify:album:x' } })).status).toBe(400);
+		expect((await post(code, 'remove', cookie, { songId })).status).toBe(204);
+	});
+
+	it('kick and host commands by a non-host are 403', async () => {
+		const { code } = newRoom();
+		const g = await guestJoin(code);
+		for (const a of ['kick', 'start', 'end', 'devices']) expect((await post(code, a, g.cookie, { memberId: 'x' })).status).toBe(403);
+	});
+
+	it('host kick, start, devices, end', async () => {
+		const { code, cookie, roomId } = newRoom();
+		app.tokens.save('host1', 'Hosty', { accessToken: 'AT', refreshToken: 'RT', expiresAt: Date.now() + 3_600_000 });
+		const g = await guestJoin(code);
+		const gid = g.cookie.split('.')[1];
+		expect((await post(code, 'kick', cookie, { memberId: gid })).status).toBe(204);
+		expect(app.hub.get(roomId)!.queue.members[gid].active).toBe(false);
+		expect((await post(code, 'start', cookie)).status).toBe(204);
+		expect(app.hub.get(roomId)!.status).toBe('live');
+		const d = await (apiGet as any)(ev({ params: { code, action: 'devices' }, cookie }));
+		expect(await d.json()).toEqual([{ id: 'd1', name: 'Kitchen', active: true }]);
+		expect((await post(code, 'end', cookie)).status).toBe(204);
+		expect(app.hub.get(roomId)!.status).toBe('ended');
+	});
+
+	it('host command failure maps SpotifyError.reason to 502', async () => {
+		const f: typeof fetch = async (input, init) => {
+			const url = String(input);
+			if (url.includes('/me/player') && init?.method === 'PUT' && !url.includes('/devices'))
+				return res({ error: { reason: 'NO_ACTIVE_DEVICE' } }, 404);
+			return fakeFetch(input, init);
+		};
+		app = createApp({ db: openDb(':memory:'), fetch: f, now: Date.now, config: cfg, timers: noTimers });
+		setApp(app);
+		const { code, cookie } = newRoom();
+		app.tokens.save('host1', 'Hosty', { accessToken: 'AT', refreshToken: 'RT', expiresAt: Date.now() + 3_600_000 });
+		await post(code, 'add', cookie, { track: track() });
+		const r = await post(code, 'start', cookie);
+		expect(r.status).toBe(502);
+		expect(await r.json()).toEqual({ error: 'no_device' });
+	});
+
+	it('leave then join with the same cookie keeps memberId and committed', async () => {
+		const { code, roomId } = newRoom();
+		const g = await guestJoin(code);
+		const gid = g.cookie.split('.')[1];
+		app.hub.dispatch(roomId, { type: 'idle' });
+		const before = app.hub.get(roomId)!.queue.members[gid].committed;
+		expect((await post(code, 'leave', g.cookie)).status).toBe(204);
+		expect(app.hub.get(roomId)!.queue.members[gid].active).toBe(false);
+		const again = await guestJoin(code, 'Guest2', g.cookie);
+		expect(again.cookie).toBe(g.cookie);
+		const m = app.hub.get(roomId)!.queue.members[gid];
+		expect(m).toMatchObject({ active: true, committed: before, name: 'Guest2' });
+	});
+
+	it('events stream starts with event: room', async () => {
+		const { code, cookie } = newRoom();
+		const r: Response = (events as any)(ev({ params: { code }, cookie }));
+		expect(r.headers.get('content-type')).toBe('text/event-stream');
+		const reader = r.body!.getReader();
+		const first = new TextDecoder().decode((await reader.read()).value);
+		expect(first.startsWith('event: room\ndata: ')).toBe(true);
+		app.hub.dispatch(app.hub.findByCode(code)!.id, { type: 'idle' });
+		await reader.cancel();
+	});
+
+	it('catalog requires a member', async () => {
+		const { cookie } = newRoom();
+		const denied = await (catalogGet as any)(ev({ params: { kind: 'search' }, url: 'http://x/api/catalog/search?q=a' }));
+		expect(denied.status).toBe(403);
+		const ok = await (catalogGet as any)(ev({ params: { kind: 'search' }, url: 'http://x/api/catalog/search?q=a', cookie }));
+		expect(ok.status).toBe(200);
+		const bad = await (catalogGet as any)(ev({ params: { kind: 'album' }, url: 'http://x/?id=../x', cookie }));
+		expect(bad.status).toBe(400);
+	});
+
+	it('login redirects to Spotify with state cookie; callback creates room and sets cookie', async () => {
+		const jar = cookies();
+		const l = await redirectOf(() => (login as any)(ev({ jar })));
+		expect(l.location).toContain('https://accounts.spotify.com/authorize');
+		const state = jar.get('qify_oauth_state')!;
+		expect(new URL(l.location).searchParams.get('state')).toBe(state);
+
+		const bad = await redirectOf(() =>
+			(callback as any)(ev({ jar: cookies({ qify_oauth_state: 'other' }), url: `http://x/auth/callback?code=c&state=${state}` }))
+		);
+		expect(bad.location).toBe('/?error=auth');
+
+		const cb = await redirectOf(() => (callback as any)(ev({ jar, url: `http://x/auth/callback?code=c&state=${state}` })));
+		const room = app.db.prepare('SELECT code, host_spotify_id FROM rooms').get() as any;
+		expect(room.host_spotify_id).toBe('host1');
+		expect(cb).toMatchObject({ status: 302, location: `/r/${room.code}/queue` });
+		expect(jar.get(SESSION_COOKIE)).toBeTruthy();
+		expect(memberFromCookie(app, jar.get(SESSION_COOKIE))).not.toBeNull();
+		expect(app.db.prepare('SELECT refresh_token FROM hosts').get()).toEqual({ refresh_token: 'RT' });
+	});
+});

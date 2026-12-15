@@ -3,7 +3,9 @@
 declare global {
 	namespace App {
 		// interface Error {}
-		// interface Locals {}
+		interface Locals {
+			member: { roomId: string; memberId: string } | null;
+		}
 		// interface PageData {}
 		// interface PageState {}
 		// interface Platform {}

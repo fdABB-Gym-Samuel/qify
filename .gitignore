@@ -5,3 +5,9 @@ build/
 *.db
 result
 .env
+
+# Vite
+vite.config.js.timestamp-*
+vite.config.ts.timestamp-*
+.env.*
+!.env.example

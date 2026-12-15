@@ -1,0 +1,157 @@
+import { computeTags } from './tags';
+import type { MemberId, QueueState, Song, SongId } from './types';
+
+export type QueueEvent =
+	| { type: 'join'; memberId: MemberId; name: string; isHost: boolean }
+	| { type: 'leave'; memberId: MemberId } // explicit leave or host removal
+	| {
+			type: 'add';
+			song: Omit<Song, 'status' | 'likers' | 'orphanStart' | 'frozen' | 'lockSnapshot'>;
+	  }
+	| { type: 'remove'; memberId: MemberId; songId: SongId }
+	| { type: 'reorder'; memberId: MemberId; lane: SongId[] }
+	| { type: 'like' | 'unlike'; memberId: MemberId; songId: SongId };
+
+export type QueueErrorCode = 'not_found' | 'forbidden' | 'locked' | 'invalid';
+
+export class QueueError extends Error {
+	constructor(
+		public code: QueueErrorCode,
+		message: string = code
+	) {
+		super(message);
+		this.name = 'QueueError';
+	}
+}
+
+/** Returns a new state; never mutates `st`. Throws QueueError. */
+export function apply(st: QueueState, ev: QueueEvent): QueueState {
+	const next = structuredClone(st);
+	switch (ev.type) {
+		case 'join':
+			return join(next, ev);
+		case 'leave':
+			return leave(next, ev.memberId);
+		case 'add':
+			return add(next, ev.song);
+		case 'remove':
+			return remove(next, ev.memberId, ev.songId);
+		case 'reorder':
+			return reorder(next, ev.memberId, ev.lane);
+		case 'like':
+		case 'unlike':
+			return like(next, ev.memberId, ev.songId, ev.type === 'like');
+	}
+}
+
+function member(st: QueueState, id: MemberId) {
+	const m = st.members[id];
+	if (!m) throw new QueueError('not_found', `member ${id}`);
+	return m;
+}
+
+function song(st: QueueState, id: SongId) {
+	const s = st.songs[id];
+	if (!s) throw new QueueError('not_found', `song ${id}`);
+	return s;
+}
+
+function join(st: QueueState, ev: Extract<QueueEvent, { type: 'join' }>): QueueState {
+	const existing = st.members[ev.memberId];
+	if (existing) {
+		existing.active = true;
+		existing.name = ev.name;
+		return st;
+	}
+	st.members[ev.memberId] = {
+		id: ev.memberId,
+		name: ev.name,
+		isHost: ev.isHost,
+		active: true,
+		committed: st.v,
+		laneOpenedV: null,
+		lane: []
+	};
+	return st;
+}
+
+function add(st: QueueState, base: Extract<QueueEvent, { type: 'add' }>['song']): QueueState {
+	const m = member(st, base.adderId);
+	if (!m.active) throw new QueueError('forbidden', 'member inactive');
+	if (st.songs[base.id]) throw new QueueError('invalid', 'duplicate song id');
+	st.songs[base.id] = {
+		...base,
+		likers: [],
+		status: 'queued',
+		orphanStart: null,
+		frozen: null,
+		lockSnapshot: null
+	};
+	if (m.lane.length === 0) m.laneOpenedV = st.v;
+	m.lane.push(base.id);
+	return st;
+}
+
+function remove(st: QueueState, memberId: MemberId, songId: SongId): QueueState {
+	const m = member(st, memberId);
+	const s = song(st, songId);
+	if (s.adderId !== memberId) throw new QueueError('forbidden', 'not your song');
+	if (s.status !== 'queued') throw new QueueError('locked', 'song is locked');
+	m.lane = m.lane.filter((id) => id !== songId);
+	if (m.lane.length === 0) m.laneOpenedV = null;
+	delete st.songs[songId];
+	return st;
+}
+
+function reorder(st: QueueState, memberId: MemberId, lane: SongId[]): QueueState {
+	const m = member(st, memberId);
+	const same =
+		lane.length === m.lane.length &&
+		new Set(lane).size === lane.length &&
+		lane.every((id) => m.lane.includes(id));
+	if (!same) throw new QueueError('invalid', 'lane is not a permutation');
+	m.lane = [...lane];
+	return st;
+}
+
+function like(st: QueueState, memberId: MemberId, songId: SongId, on: boolean): QueueState {
+	const m = member(st, memberId);
+	const s = song(st, songId);
+	if (s.status !== 'queued') throw new QueueError('locked', 'song is locked');
+	if (on) {
+		if (s.adderId === memberId) throw new QueueError('forbidden', 'cannot like own song');
+		if (!m.active) throw new QueueError('forbidden', 'member inactive');
+		if (!s.likers.includes(memberId)) s.likers.push(memberId);
+	} else {
+		s.likers = s.likers.filter((id) => id !== memberId);
+		dropIfDeadOrphan(st, s);
+	}
+	return st;
+}
+
+function dropIfDeadOrphan(st: QueueState, s: Song): void {
+	if (s.orphanStart !== null && s.status === 'queued' && s.likers.length === 0) {
+		delete st.songs[s.id];
+	}
+}
+
+function leave(st: QueueState, memberId: MemberId): QueueState {
+	const m = member(st, memberId);
+	// Tags must be computed while the leaver is still active, to freeze orphan starts.
+	const tags = computeTags(st);
+	for (const id of m.lane) {
+		const s = st.songs[id];
+		if (!s || s.status !== 'queued') continue;
+		if (s.likers.length === 0) delete st.songs[id];
+		else s.orphanStart = tags.get(id)!.start;
+	}
+	m.lane = [];
+	m.laneOpenedV = null;
+	m.active = false;
+	for (const s of Object.values(st.songs)) {
+		if (s.status !== 'queued' || !s.likers.includes(memberId)) continue;
+		s.likers = s.likers.filter((id) => id !== memberId);
+		dropIfDeadOrphan(st, s);
+	}
+	return st;
+}

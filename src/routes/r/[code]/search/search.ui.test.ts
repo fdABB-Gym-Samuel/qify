@@ -74,4 +74,23 @@ describe('Search page', () => {
 		expect(screen.queryByText('Second song')).not.toBeNull();
 		expect(screen.queryByText('Couldn’t search right now')).toBeNull();
 	});
+
+	it('shows artists and albums under All, after a few songs', async () => {
+		render(Search);
+		await tick();
+		const item = (kind: 'artist' | 'album', name: string) => ({ kind, id: name, name, subtitle: '', artUrl: null });
+		calls[0].resolve({
+			tracks: ['s1', 's2', 's3', 's4', 's5', 's6', 's7'].map(track),
+			items: [item('artist', 'Band'), item('album', 'Record One'), item('album', 'Record Two')]
+		});
+		await settle();
+
+		expect(screen.getByRole('heading', { name: 'Albums' })).toBeTruthy();
+		expect(screen.getByRole('heading', { name: 'Artists' })).toBeTruthy();
+		expect(screen.getByText('Record One')).toBeTruthy();
+		expect(screen.getByText('Record Two')).toBeTruthy();
+		expect(screen.getByText('Band')).toBeTruthy();
+		expect(screen.queryByText('s5')).not.toBeNull();
+		expect(screen.queryByText('s6')).toBeNull();
+	});
 });

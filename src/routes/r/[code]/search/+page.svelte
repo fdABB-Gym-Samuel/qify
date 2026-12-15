@@ -26,6 +26,8 @@
 	import type { CatalogItem, SearchResult } from '../../../../lib/types';
 
 	const DEBOUNCE_MS = 250;
+	/** Under All: a few songs, then artists and albums, like Spotify. A chip shows the rest. */
+	const ALL_LIMITS = { track: 5, artist: 3, album: 6 };
 	const CHIPS: { id: Kind; label: string }[] = [
 		{ id: 'all', label: 'All' },
 		{ id: 'track', label: 'Songs' },
@@ -140,19 +142,26 @@
 	}
 
 	const data = $derived(result.status === 'done' ? result.data : null);
-	const tracks = $derived(data && (kind === 'all' || kind === 'track') ? data.tracks : []);
+	const tracks = $derived(
+		!data ? [] : kind === 'all' ? data.tracks.slice(0, ALL_LIMITS.track) : kind === 'track' ? data.tracks : []
+	);
 	// With no songs, the best artist or album still beats "No results".
 	const top = $derived(
 		data && kind === 'all'
 			? (topOf(data.items, active) ?? (tracks.length === 0 ? (data.items[0] ?? null) : null))
 			: null
 	);
-	const items = $derived(
-		data && (kind === 'artist' || kind === 'album')
-			? data.items.filter((i) => i.kind === kind)
-			: []
-	);
-	const empty = $derived(!!data && !top && tracks.length === 0 && items.length === 0);
+	const sections = $derived.by(() => {
+		if (!data || kind === 'track') return [];
+		if (kind !== 'all') return [{ label: null, items: data.items.filter((i) => i.kind === kind) }];
+		const rest = (k: 'artist' | 'album') =>
+			data.items.filter((i) => i.kind === k && i !== top).slice(0, ALL_LIMITS[k]);
+		return [
+			{ label: 'Artists', items: rest('artist') },
+			{ label: 'Albums', items: rest('album') }
+		].filter((sec) => sec.items.length > 0);
+	});
+	const empty = $derived(!!data && !top && tracks.length === 0 && sections.length === 0);
 
 	const hrefOf = (i: CatalogItem) => `/r/${room.code}/${i.kind}/${i.id}`;
 	const typeOf = (i: CatalogItem) =>
@@ -251,9 +260,10 @@
 			{/each}
 		</ul>
 	{/if}
-	{#if items.length > 0}
-		<ul class="pad-top">
-			{#each items as it (it.id)}
+	{#each sections as sec (sec.label)}
+		{#if sec.label}<h2 class="lbl">{sec.label}</h2>{/if}
+		<ul class:pad-top={!sec.label}>
+			{#each sec.items as it (it.id)}
 				<li>
 					<a class="item" href={hrefOf(it)}>
 						<Art src={it.artUrl} size={44} radius={it.kind === 'artist' ? 22 : 4} />
@@ -266,7 +276,7 @@
 				</li>
 			{/each}
 		</ul>
-	{/if}
+	{/each}
 {/if}
 
 <style>

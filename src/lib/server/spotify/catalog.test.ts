@@ -91,3 +91,19 @@ describe('catalog market', () => {
 		for (const c of api) expect(new URL(c.url).searchParams.get('market')).toBe('DE');
 	});
 });
+
+describe('catalog.track', () => {
+	it('looks up a single track with market and maps it', async () => {
+		const { fetch, calls } = fakeFetch((c) => (c.url.includes('/api/token') ? j(tok) : j(trk('9'))));
+		const t = await createCatalog(app, fetch, Date.now, 'DE').track('9');
+		expect(t).toMatchObject({ uri: 'spotify:track:9', durationMs: 1000, artUrl: 'img', title: 'T9' });
+		const c = calls.find((x) => x.url.includes('/tracks/9'))!;
+		expect(new URL(c.url).searchParams.get('market')).toBe('DE');
+	});
+	it('returns null for unplayable tracks', async () => {
+		const { fetch } = fakeFetch((c) =>
+			c.url.includes('/api/token') ? j(tok) : j(trk('9', { is_playable: false }))
+		);
+		expect(await createCatalog(app, fetch).track('9')).toBeNull();
+	});
+});

@@ -25,6 +25,8 @@ function handleError(e: unknown): Response {
 	throw e;
 }
 
+const TRACK_URI = /^spotify:track:[A-Za-z0-9]{22}$/;
+
 async function body(request: Request): Promise<Record<string, unknown> | null> {
 	const text = await request.text();
 	if (!text) return {};
@@ -34,33 +36,6 @@ async function body(request: Request): Promise<Record<string, unknown> | null> {
 	} catch {
 		return null;
 	}
-}
-
-function toSong(track: unknown, adderId: string) {
-	const t = track as Record<string, unknown> | null;
-	if (
-		!t ||
-		typeof t !== 'object' ||
-		typeof t.uri !== 'string' ||
-		!t.uri.startsWith('spotify:track:') ||
-		!isStr(t.title) ||
-		typeof t.artists !== 'string' ||
-		typeof t.durationMs !== 'number' ||
-		!Number.isFinite(t.durationMs) ||
-		t.durationMs <= 0 ||
-		!(t.artUrl === null || t.artUrl === undefined || typeof t.artUrl === 'string')
-	)
-		return null;
-	return {
-		id: randomUUID(),
-		trackUri: t.uri,
-		title: t.title,
-		artists: t.artists,
-		artUrl: (t.artUrl as string | null | undefined) ?? null,
-		durationMs: t.durationMs,
-		adderId,
-		addedAt: Date.now()
-	};
 }
 
 const HOST_ONLY = new Set(['kick', 'start', 'pause', 'resume', 'skip', 'device', 'devices', 'end']);
@@ -120,9 +95,30 @@ async function run(
 		}
 		switch (action) {
 			case 'add': {
-				const song = toSong(b.track, memberId);
-				if (!song) return err('invalid', 400);
-				app.hub.dispatch(room.id, { type: 'add', song });
+				// Only the uri is trusted; everything else comes from Spotify.
+				if (typeof b.uri !== 'string' || !TRACK_URI.test(b.uri)) return err('invalid', 400);
+				let t;
+				try {
+					t = await app.catalog.track(b.uri.slice('spotify:track:'.length));
+				} catch (e) {
+					if (e instanceof SpotifyError && (e.status === 400 || e.status === 404))
+						return err('invalid', 400);
+					throw e;
+				}
+				if (!t || !(t.durationMs > 0)) return err('invalid', 400);
+				app.hub.dispatch(room.id, {
+					type: 'add',
+					song: {
+						id: randomUUID(),
+						trackUri: t.uri,
+						title: t.title,
+						artists: t.artists,
+						artUrl: t.artUrl,
+						durationMs: t.durationMs,
+						adderId: memberId,
+						addedAt: Date.now()
+					}
+				});
 				break;
 			}
 			case 'remove':

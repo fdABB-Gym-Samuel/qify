@@ -36,6 +36,11 @@ const fakeFetch: typeof fetch = async (input, init) => {
 	if (url.endsWith('/v1/me')) return res({ id: 'host1', display_name: 'Hosty' });
 	if (url.endsWith('/me/player/devices')) return res({ devices: [{ id: 'd1', name: 'Kitchen', is_active: true }] });
 	if (url.includes('/me/player')) return new Response(null, { status: 204 });
+	if (/\/v1\/tracks\/(\w+)/.test(url)) {
+		const id = url.match(/\/v1\/tracks\/(\w+)/)![1];
+		if (id === 'Z'.repeat(22)) return res({ error: {} }, 404);
+		return res({ type: 'track', id, uri: `spotify:track:${id}`, name: 'Real Title', duration_ms: 200000, is_playable: id !== 'U'.repeat(22), artists: [{ name: 'Real' }], album: { id: 'al', images: [{ url: 'https://img/real' }] } });
+	}
 	if (url.includes('/v1/search')) return res({ tracks: { items: [] } });
 	return res({}, 404);
 };
@@ -91,15 +96,7 @@ async function redirectOf(fn: () => unknown): Promise<{ status: number; location
 	throw new Error('expected redirect');
 }
 
-const track = (n = 1) => ({
-	uri: `spotify:track:t${n}`,
-	id: `t${n}`,
-	title: `Song ${n}`,
-	artists: 'Artist',
-	artUrl: null,
-	durationMs: 180_000,
-	albumId: null
-});
+const tid = (c = "a") => `spotify:track:${c.repeat(22)}`;
 
 function newRoom() {
 	const r = app.hub.createRoom('host1', 'Hosty');
@@ -143,14 +140,40 @@ describe('routes', () => {
 		expect(r.status).toBe(400);
 		const g = await guestJoin(code, ' Bob ');
 		expect(g.location).toBe(`/r/${code}/queue`);
-		expect((await post(code, 'add', cookie, { track: track() })).status).toBe(204);
+		expect((await post(code, 'add', cookie, { uri: tid() })).status).toBe(204);
 		const songId = Object.keys(app.hub.findByCode(code)!.queue.songs)[0];
 		const rm = await post(code, 'remove', g.cookie, { songId });
 		expect(rm.status).toBe(403);
 		expect(await rm.json()).toEqual({ error: 'forbidden' });
-		expect((await post(code, 'add', cookie, { track: { ...track(), durationMs: 0 } })).status).toBe(400);
-		expect((await post(code, 'add', cookie, { track: { ...track(), uri: 'spotify:album:x' } })).status).toBe(400);
 		expect((await post(code, 'remove', cookie, { songId })).status).toBe(204);
+	});
+
+	it('add trusts only the uri: spoofed fields are ignored, bad uris and unplayable tracks rejected', async () => {
+		const { code, cookie, roomId } = newRoom();
+		const spoof = { uri: tid(), title: 'Evil', durationMs: 1, artUrl: 'javascript:x', artists: 'X' };
+		expect((await post(code, 'add', cookie, spoof)).status).toBe(204);
+		const s = Object.values(app.hub.get(roomId)!.queue.songs)[0];
+		expect(s).toMatchObject({ title: 'Real Title', durationMs: 200000, artists: 'Real', artUrl: 'https://img/real', trackUri: tid() });
+		for (const body of [{}, { uri: 'spotify:album:' + 'a'.repeat(22) }, { uri: 'spotify:track:short' }, { track: { uri: tid() } }])
+			expect((await post(code, 'add', cookie, body)).status).toBe(400);
+		for (const c of ['U', 'Z']) {
+			const r = await post(code, 'add', cookie, { uri: tid(c) });
+			expect(r.status).toBe(400);
+			expect(await r.json()).toEqual({ error: 'invalid' });
+		}
+		expect(Object.keys(app.hub.get(roomId)!.queue.songs)).toHaveLength(1);
+	});
+
+	it('a cookie for room A gets no access to room B', async () => {
+		const a = newRoom();
+		app.hub.createRoom('host2', 'Other');
+		const b = app.db.prepare("SELECT code FROM rooms WHERE host_spotify_id = 'host2'").get() as { code: string };
+		const r = await redirectOf(() => (layoutLoad as any)(ev({ params: { code: b.code }, cookie: a.cookie })));
+		expect(r.location).toBe(`/join/${b.code}`);
+		const p = await redirectOf(() => post(b.code, 'add', a.cookie, { uri: tid() }));
+		expect(p.location).toBe(`/join/${b.code}`);
+		const e = await redirectOf(() => (events as any)(ev({ params: { code: b.code }, cookie: a.cookie })));
+		expect(e.location).toBe(`/join/${b.code}`);
 	});
 
 	it('kick and host commands by a non-host are 403', async () => {
@@ -166,6 +189,11 @@ describe('routes', () => {
 		const gid = g.cookie.split('.')[1];
 		expect((await post(code, 'kick', cookie, { memberId: gid })).status).toBe(204);
 		expect(app.hub.get(roomId)!.queue.members[gid].active).toBe(false);
+		const after = await redirectOf(() => post(code, 'add', g.cookie, { uri: tid() }));
+		expect(after.location).toBe(`/join/${code}`);
+		await redirectOf(() => (layoutLoad as any)(ev({ params: { code }, cookie: g.cookie })));
+		expect((await guestJoin(code, 'Back', g.cookie)).cookie).toBe(g.cookie);
+		expect((await post(code, 'add', g.cookie, { uri: tid() })).status).toBe(204);
 		expect((await post(code, 'start', cookie)).status).toBe(204);
 		expect(app.hub.get(roomId)!.status).toBe('live');
 		const d = await (apiGet as any)(ev({ params: { code, action: 'devices' }, cookie }));
@@ -185,7 +213,7 @@ describe('routes', () => {
 		setApp(app);
 		const { code, cookie } = newRoom();
 		app.tokens.save('host1', 'Hosty', { accessToken: 'AT', refreshToken: 'RT', expiresAt: Date.now() + 3_600_000 });
-		await post(code, 'add', cookie, { track: track() });
+		await post(code, 'add', cookie, { uri: tid() });
 		const r = await post(code, 'start', cookie);
 		expect(r.status).toBe(502);
 		expect(await r.json()).toEqual({ error: 'no_device' });

@@ -127,6 +127,11 @@ export function createCatalog(
 			};
 		},
 
+		/** Single-track lookup; null when the track is unplayable. */
+		async track(id: string): Promise<CatalogTrack | null> {
+			return mapTrack(await get(`/tracks/${id}`, { market }));
+		},
+
 		async album(id: string) {
 			const a = await get(`/albums/${id}`, { market });
 			const cover = art(a.images);

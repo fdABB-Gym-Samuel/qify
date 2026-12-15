@@ -233,16 +233,21 @@ function refundLost(st: QueueState, songId: SongId): QueueState {
 	for (const [id, c] of Object.entries(s.lockSnapshot.committed)) {
 		if (st.members[id]) st.members[id].committed = c;
 	}
-	if (s.orphanStart === null) {
-		const adder = st.members[s.adderId];
-		if (adder) {
-			adder.lane.unshift(songId);
-			adder.laneOpenedV = s.lockSnapshot.laneOpenedV;
-		}
-	}
+	// Members may have left while the song was locked.
+	s.likers = s.likers.filter((id) => st.members[id]?.active);
+	const adder = st.members[s.adderId];
+	const start = s.frozen!.start;
+	const laneOpenedV = s.lockSnapshot.laneOpenedV;
 	s.status = 'queued';
 	s.frozen = null;
 	s.lockSnapshot = null;
 	st.lockedId = null;
+	if (s.orphanStart === null && adder?.active) {
+		adder.lane.unshift(songId);
+		adder.laneOpenedV = laneOpenedV;
+	} else {
+		if (s.orphanStart === null) s.orphanStart = start;
+		dropIfDeadOrphan(st, s);
+	}
 	return st;
 }

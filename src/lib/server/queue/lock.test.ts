@@ -163,3 +163,37 @@ describe('refundLost', () => {
 		expect(codeOf(() => apply(scenario(), { type: 'refundLost', songId: 'A1' }))).toBe('invalid');
 	});
 });
+
+describe('refundLost after members leave while locked', () => {
+	it('adder leaves while locked, then song lost', () => {
+		const base = run(emptyQueue(), join('alice'), join('carol'), add('A1', 'alice', 100), add('A2', 'alice', 50, 1));
+		// no likers: song is removed
+		let out = run(base, { type: 'lock', songId: 'A1' }, { type: 'leave', memberId: 'alice' }, { type: 'refundLost', songId: 'A1' });
+		expect(out.songs.A1).toBeUndefined();
+		expect(out.members.alice.lane).toEqual([]);
+		expect(out.lockedId).toBeNull();
+		expect(mergedQueue(out)).toEqual([]);
+		// with a liker: orphan frozen at its start, liker pays
+		const liked = run(base, { type: 'like', memberId: 'carol', songId: 'A1' });
+		const start = computeTags(liked).get('A1')!.start;
+		out = run(liked, { type: 'lock', songId: 'A1' }, { type: 'leave', memberId: 'alice' }, { type: 'refundLost', songId: 'A1' });
+		expect(out.songs.A1.status).toBe('queued');
+		expect(out.songs.A1.orphanStart).toBe(start);
+		expect(out.members.alice.lane).toEqual([]);
+		expect(mergedQueue(out)).toEqual(['A1']);
+		expect(out.members.carol.committed).toBe(liked.members.carol.committed);
+	});
+
+	it('likers who left while locked are dropped on refund', () => {
+		let st = run(emptyQueue(), join('alice'), join('carol'), join('dan'), add('A1', 'alice', 100));
+		st = run(st, { type: 'like', memberId: 'carol', songId: 'A1' }, { type: 'like', memberId: 'dan', songId: 'A1' });
+		let out = run(st, { type: 'lock', songId: 'A1' }, { type: 'leave', memberId: 'carol' }, { type: 'refundLost', songId: 'A1' });
+		expect(out.songs.A1.likers).toEqual(['dan']);
+		// orphan whose likers all left is removed
+		st = run(emptyQueue(), join('alice'), join('carol'), add('A1', 'alice', 100));
+		st = run(st, { type: 'like', memberId: 'carol', songId: 'A1' }, { type: 'leave', memberId: 'alice' });
+		out = run(st, { type: 'lock', songId: 'A1' }, { type: 'leave', memberId: 'carol' }, { type: 'refundLost', songId: 'A1' });
+		expect(out.songs.A1).toBeUndefined();
+		expect(out.lockedId).toBeNull();
+	});
+});

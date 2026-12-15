@@ -76,3 +76,18 @@ describe('catalog', () => {
 		expect(tokenCalls()).toBe(2);
 	});
 });
+
+describe('catalog market', () => {
+	it('passes market on search, album and artist albums', async () => {
+		const { fetch, calls } = fakeFetch((c) =>
+			c.url.includes('/api/token') ? j(tok) : j({ name: 'X', images: [], items: [], tracks: { items: [] } })
+		);
+		const cat = createCatalog(app, fetch, () => 0, 'DE');
+		await cat.search('q', 'track');
+		await cat.album('al');
+		await cat.artist('ar');
+		const api = calls.filter((c) => !c.url.includes('/api/token') && !/\/artists\/ar$/.test(c.url.split('?')[0]));
+		expect(api.length).toBe(3);
+		for (const c of api) expect(new URL(c.url).searchParams.get('market')).toBe('DE');
+	});
+});

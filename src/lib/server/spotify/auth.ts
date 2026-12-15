@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { json, type Fetch } from './http';
+import { SpotifyError, json, type Fetch } from './http';
 
 export interface Tokens {
 	accessToken: string;
@@ -49,15 +49,22 @@ async function tokenRequest(
 	now: () => number
 ): Promise<TokenResponse & { at: number }> {
 	const at = now();
-	const res = await json<TokenResponse>(f, TOKEN_URL, {
-		method: 'POST',
-		headers: {
-			Authorization: basic(app),
-			'Content-Type': 'application/x-www-form-urlencoded'
-		},
-		body: new URLSearchParams(body).toString()
-	});
-	return { ...res, at };
+	try {
+		const res = await json<TokenResponse>(f, TOKEN_URL, {
+			method: 'POST',
+			headers: {
+				Authorization: basic(app),
+				'Content-Type': 'application/x-www-form-urlencoded'
+			},
+			body: new URLSearchParams(body).toString()
+		});
+		return { ...res, at };
+	} catch (e) {
+		// invalid_grant / invalid_client: the stored credentials are no longer usable
+		if (e instanceof SpotifyError && (e.status === 400 || e.status === 401))
+			throw new SpotifyError('token request rejected', e.status, 'auth');
+		throw e;
+	}
 }
 
 export async function exchangeCode(
@@ -134,7 +141,7 @@ export class HostTokens {
 			.get(hostId) as
 			| { access_token: string | null; refresh_token: string | null; expires_at: number | null }
 			| undefined;
-		if (!row?.refresh_token) throw new Error(`unknown host ${hostId}`);
+		if (!row?.refresh_token) throw new SpotifyError(`unknown host ${hostId}`, 401, 'auth');
 		if (row.access_token && row.expires_at && row.expires_at - SKEW_MS > this.now())
 			return row.access_token;
 		const t = await refresh(this.app, row.refresh_token, this.fetch, this.now);

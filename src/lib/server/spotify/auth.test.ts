@@ -41,3 +41,15 @@ describe('auth', () => {
 		expect(calls.length).toBe(1);
 	});
 });
+
+describe('auth failures map to reason auth', () => {
+	it('token endpoint 400 invalid_grant', async () => {
+		const { fetch } = fakeFetch(() => j({ error: 'invalid_grant' }, 400));
+		await expect(refresh(app, 'R', fetch)).rejects.toMatchObject({ reason: 'auth' });
+	});
+	it('unknown host', async () => {
+		const { fetch } = fakeFetch(() => j({}));
+		const ht = new HostTokens(openDb(':memory:'), app, fetch);
+		await expect(ht.accessToken('nobody')).rejects.toMatchObject({ reason: 'auth' });
+	});
+});

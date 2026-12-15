@@ -50,7 +50,8 @@ function mapAlbum(a: Raw): CatalogItem {
 export function createCatalog(
 	app: Pick<SpotifyAppConfig, 'clientId' | 'clientSecret'>,
 	f: Fetch,
-	now: () => number = Date.now
+	now: () => number = Date.now,
+	market = 'US'
 ) {
 	let cached: { token: Promise<string>; expiresAt: number } | null = null;
 
@@ -94,7 +95,7 @@ export function createCatalog(
 	return {
 		async search(q: string, kind: SearchKind = 'all') {
 			const type = kind === 'all' ? 'track,artist,album' : kind;
-			const res = await get('/search', { q, type, limit: '10' });
+			const res = await get('/search', { q, type, limit: '10', market });
 			const tracks = (res.tracks?.items ?? [])
 				.map((t: Raw) => mapTrack(t))
 				.filter(Boolean) as CatalogTrack[];
@@ -117,7 +118,7 @@ export function createCatalog(
 		async artist(id: string) {
 			const [a, albums] = await Promise.all([
 				get(`/artists/${id}`),
-				get(`/artists/${id}/albums`, { include_groups: 'album,single', limit: '50' })
+				get(`/artists/${id}/albums`, { include_groups: 'album,single', limit: '50', market })
 			]);
 			return {
 				name: a.name as string,
@@ -127,7 +128,7 @@ export function createCatalog(
 		},
 
 		async album(id: string) {
-			const a = await get(`/albums/${id}`);
+			const a = await get(`/albums/${id}`, { market });
 			const cover = art(a.images);
 			return {
 				name: a.name as string,

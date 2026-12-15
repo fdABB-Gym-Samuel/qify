@@ -245,7 +245,7 @@
 				<li>
 					<TrackRow art={t.artUrl} title={t.title} subtitle={t.artists}>
 						{#snippet right()}{formatDuration(t.durationMs)}{/snippet}
-						{#snippet trailing()}<AddButton onadd={() => addTrack(room.code, t)} />{/snippet}
+						{#snippet trailing()}<AddButton row onadd={() => addTrack(room.code, t)} />{/snippet}
 					</TrackRow>
 				</li>
 			{/each}

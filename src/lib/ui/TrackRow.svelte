@@ -39,6 +39,7 @@
 
 <style>
 	.row {
+		position: relative;
 		display: flex;
 		align-items: center;
 		gap: 12px;

@@ -9,8 +9,9 @@
 	/**
 	 * One tap adds. The check shows at once and reverts after 1.5 s; tapping again adds again
 	 * (duplicates are allowed). `onadd` resolves to the new song's id, or null if it failed.
+	 * With `row`, the button's tap area covers its row (the nearest positioned ancestor).
 	 */
-	let { onadd }: { onadd: () => Promise<string | null> } = $props();
+	let { onadd, row = false }: { onadd: () => Promise<string | null>; row?: boolean } = $props();
 
 	let done = $state(false);
 	let timer: ReturnType<typeof setTimeout> | undefined;
@@ -39,7 +40,7 @@
 	onDestroy(() => clearTimeout(timer));
 </script>
 
-<button class="add" class:done aria-label={done ? 'Added' : 'Add to queue'} onclick={add}>
+<button class="add" class:row class:done aria-label={done ? 'Added' : 'Add to queue'} onclick={add}>
 	{#if done}
 		<span class="icon in"><Check size={22} strokeWidth={2.5} /></span>
 	{:else}
@@ -61,11 +62,34 @@
 	.add.done {
 		color: var(--accent);
 	}
+	/* The whole row is the button. */
+	.add.row::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		transition: background-color 120ms;
+	}
+	@media (hover: hover) {
+		.add.row:hover::after {
+			background: var(--press);
+		}
+	}
+	.add.row:active::after {
+		background: var(--press-strong);
+	}
+	.add.row:focus-visible {
+		outline: none;
+	}
+	.add.row:focus-visible::after {
+		outline: 2px solid var(--accent);
+		outline-offset: -2px;
+	}
 	.icon {
 		display: grid;
 		transition: transform 120ms var(--ease-out);
 	}
-	.add:active .icon {
+	.add:active .icon,
+	.add.row:active .icon {
 		transform: scale(0.85);
 	}
 	.icon.in {

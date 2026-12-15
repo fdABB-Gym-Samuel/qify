@@ -9,3 +9,15 @@ export function laneFromView(view: RoomView): SongView[] {
 	const nextId = view.upNext?.id;
 	return view.later.filter((s) => s.mine && !s.locked && !s.orphan && s.id !== nextId);
 }
+
+/**
+ * The merged queue with my songs shown in my lane's (pending) order: a reorder only changes
+ * which of my songs fills each of my slots. Each slot keeps its own ETA.
+ */
+export function withMyOrder(later: SongView[], lane: SongView[]): SongView[] {
+	const mine = new Set(lane.map((s) => s.id));
+	let k = 0;
+	return later.map((s) =>
+		mine.has(s.id) && k < lane.length ? { ...lane[k++], etaMs: s.etaMs } : s
+	);
+}

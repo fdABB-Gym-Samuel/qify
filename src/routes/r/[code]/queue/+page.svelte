@@ -3,16 +3,20 @@
 	import ListMusic from '@lucide/svelte/icons/list-music';
 	import Lock from '@lucide/svelte/icons/lock';
 	import Search from '@lucide/svelte/icons/search';
+	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import Users from '@lucide/svelte/icons/users';
-	import { flip } from 'svelte/animate';
 	import Art from '../../../../lib/ui/Art.svelte';
 	import Avatar from '../../../../lib/ui/Avatar.svelte';
 	import EmptyState from '../../../../lib/ui/EmptyState.svelte';
+	import Grip from '../../../../lib/ui/Grip.svelte';
 	import LikeButton from '../../../../lib/ui/LikeButton.svelte';
 	import Progress from '../../../../lib/ui/Progress.svelte';
+	import ReorderList from '../../../../lib/ui/ReorderList.svelte';
 	import Skeleton from '../../../../lib/ui/Skeleton.svelte';
+	import SongMenu from '../../../../lib/ui/SongMenu.svelte';
 	import TrackRow from '../../../../lib/ui/TrackRow.svelte';
-	import { MOVE_MS, motion } from '../../../../lib/ui/motion';
+	import { withMyOrder } from '../../../../lib/client/lane';
+	import { useMyLane } from '../../../../lib/client/my-lane.svelte';
 	import { useRoom } from '../../../../lib/client/room.svelte';
 	import { formatDuration, formatEta } from '../../../../lib/client/format';
 	import type { SongView } from '../../../../lib/types';
@@ -20,6 +24,16 @@
 	const room = useRoom();
 	const v = $derived(room.view);
 	const empty = $derived(!!v && !v.upNext && v.later.length === 0);
+	// My own songs can be dragged between my slots and removed, here as on Mine.
+	const edits = useMyLane(room);
+	const laneIds = $derived(new Set(edits.lane.map((s) => s.id)));
+	const later = $derived(v ? withMyOrder(v.later, edits.lane) : []);
+	/** Everyone's rows leave room for the grip, so the art lines up. */
+	const gutter = $derived(laneIds.size > 0);
+
+	function reorder(rows: SongView[]) {
+		edits.reorder(rows.filter((s) => laneIds.has(s.id)).map((s) => s.id));
+	}
 
 	function toggleLike(s: SongView) {
 		// Rolled back by the store on failure; nothing else to do here.
@@ -90,17 +104,23 @@
 			<h2 class="lbl">Up next</h2>
 			{@render song(v.upNext)}
 		{/if}
-		{#if v.later.length > 0}
+		{#if later.length > 0}
 			<h2 class="lbl">Later</h2>
-			{#each v.later as s (s.id)}
-				<div animate:flip={{ duration: motion(MOVE_MS) }}>{@render song(s)}</div>
-			{/each}
+			<ReorderList items={later} type="queue" gone={edits.isRemoving} onreorder={reorder} row={song} />
 		{/if}
 	{/if}
 {/if}
 
 {#snippet song(s: SongView)}
+	{@const movable = laneIds.has(s.id)}
 	<TrackRow art={s.artUrl} title={s.title} subtitle={s.adder?.name ?? s.artists}>
+		{#snippet leading()}
+			{#if movable}
+				<Grip label="Reorder {s.title}" />
+			{:else if gutter}
+				<span class="grip-spacer" aria-hidden="true"></span>
+			{/if}
+		{/snippet}
 		{#snippet meta()}
 			{#if s.adder}
 				<Avatar id={s.adder.id} name={s.adder.name} />
@@ -122,7 +142,14 @@
 			</div>
 		{/snippet}
 		{#snippet trailing()}
-			{#if !s.mine && !s.locked}
+			{#if movable}
+				<SongMenu
+					title={s.title}
+					actions={[
+						{ label: 'Remove from queue', icon: Trash2, danger: true, run: () => edits.remove(s.id) }
+					]}
+				/>
+			{:else if !s.mine && !s.locked}
 				<LikeButton liked={s.likedByMe} title={s.title} onclick={() => toggleLike(s)} />
 			{:else}
 				<span class="like-spacer" aria-hidden="true"></span>
@@ -262,7 +289,8 @@
 		gap: 4px;
 		color: var(--accent);
 	}
-	.like-spacer {
+	.like-spacer,
+	.grip-spacer {
 		flex: none;
 		width: 44px;
 	}

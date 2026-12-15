@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { laneFromView } from './lane';
+import { laneFromView, withMyOrder } from './lane';
 import type { RoomView, SongView } from '../types';
 
 const song = (id: string, over: Partial<SongView> = {}): SongView => ({
@@ -65,5 +65,25 @@ describe('laneFromView', () => {
 	it('returns the song objects themselves', () => {
 		const a = song('a', { etaMs: 840_000, likeCount: 2 });
 		expect(laneFromView(view(null, [a]))[0]).toBe(a);
+	});
+});
+
+describe('withMyOrder', () => {
+	it('puts my songs into my slots in lane order; slots keep their ETAs; others stay put', () => {
+		const later = [
+			song('a', { etaMs: 100 }),
+			other('x'),
+			song('b', { etaMs: 300 }),
+			song('c', { etaMs: 400 })
+		];
+		const lane = [later[3], later[0], later[2]]; // c, a, b
+		const out = withMyOrder(later, lane);
+		expect(out.map((s) => s.id)).toEqual(['c', 'x', 'a', 'b']);
+		expect(out.map((s) => s.etaMs)).toEqual([100, 0, 300, 400]);
+	});
+
+	it('leaves songs of mine that are not in the lane (an orphan) alone', () => {
+		const later = [song('o', { orphan: true }), song('a'), song('b')];
+		expect(withMyOrder(later, [later[2], later[1]]).map((s) => s.id)).toEqual(['o', 'b', 'a']);
 	});
 });

@@ -1,176 +1,30 @@
 <script lang="ts">
-	import GripVertical from '@lucide/svelte/icons/grip-vertical';
 	import Heart from '@lucide/svelte/icons/heart';
 	import ListMusic from '@lucide/svelte/icons/list-music';
 	import Search from '@lucide/svelte/icons/search';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
-	import { flip } from 'svelte/animate';
-	import {
-		dragHandle,
-		dragHandleZone,
-		SHADOW_ITEM_MARKER_PROPERTY_NAME,
-		SOURCES,
-		type DndEvent
-	} from 'svelte-dnd-action';
 	import EmptyState from '../../../../lib/ui/EmptyState.svelte';
+	import Grip from '../../../../lib/ui/Grip.svelte';
+	import ReorderList from '../../../../lib/ui/ReorderList.svelte';
 	import Skeleton from '../../../../lib/ui/Skeleton.svelte';
+	import SongMenu from '../../../../lib/ui/SongMenu.svelte';
 	import TrackRow from '../../../../lib/ui/TrackRow.svelte';
-	import { MOVE_MS, motion } from '../../../../lib/ui/motion';
-	import { ApiError, post } from '../../../../lib/client/api';
 	import { formatEta } from '../../../../lib/client/format';
-	import { createLaneEdits } from '../../../../lib/client/lane-edits.svelte';
-	import { laneFromView } from '../../../../lib/client/lane';
+	import { useMyLane } from '../../../../lib/client/my-lane.svelte';
 	import { useRoom } from '../../../../lib/client/room.svelte';
-	import { toast } from '../../../../lib/client/toast.svelte';
-	import type { SongView } from '../../../../lib/types';
-
-	const flipMs = $derived(motion(MOVE_MS));
-	/** How far a row slides to show Remove. */
-	const REVEAL_PX = 96;
-	const LONG_PRESS_MS = 450;
-	/** Movement that turns a press into a swipe or a scroll. */
-	const SLOP_PX = 8;
-
-	type Row = SongView & { [SHADOW_ITEM_MARKER_PROPERTY_NAME]?: boolean };
 
 	const room = useRoom();
 	const v = $derived(room.view);
 	const eta = $derived(v ? formatEta(v.me.nextEtaMs) : null);
-	const serverLane = $derived(v ? laneFromView(v) : []);
-
-	// Optimistic reorder and remove, settled against each new view from the server.
-	const edits = createLaneEdits<Row>({
-		serverLane: () => serverLane,
-		send: (action, body) => post(room.code, action, body),
-		onError(action, e) {
-			if (e instanceof ApiError && e.error === 'unauthorized') return;
-			const locked = e instanceof ApiError && e.error === 'locked';
-			const text =
-				action === 'reorder'
-					? "Couldn’t reorder. Try again."
-					: locked
-						? "It’s up next, so it stays."
-						: "Couldn’t remove that. Try again.";
-			toast.show({ kind: 'note', text });
-		}
-	});
-	$effect(() => {
-		void serverLane;
-		edits.settle();
-	});
-
-	/** While dragging: the list as the drag library arranges it. */
-	let dragItems = $state<Row[] | null>(null);
-	const items = $derived(dragItems ?? edits.lane);
+	const edits = useMyLane(room);
+	const items = $derived(edits.lane);
 	/** Their locked up-next song is no longer in the lane, but it is still their next song. */
 	const upNextMine = $derived(!!v?.upNext?.mine && !v.upNext.orphan);
 	const hasSongs = $derived(items.length > 0 || upNextMine);
 
-	function consider(e: CustomEvent<DndEvent<Row>>) {
-		dragItems = e.detail.items;
-		openId = null;
-	}
-
-	function finalize(e: CustomEvent<DndEvent<Row>>) {
-		// The library focuses the dropped row; only a keyboard drag should keep that focus ring.
-		const focused = document.activeElement;
-		if (e.detail.info.source === SOURCES.POINTER && focused instanceof HTMLElement && focused.closest('.item')) {
-			focused.blur();
-		}
-		dragItems = null;
-		edits.reorder(e.detail.items.map((s) => s.id));
-	}
-
-	function remove(s: SongView) {
-		openId = null;
-		edits.remove(s.id);
-	}
-
-	// Swipe left or long-press a row to show its Remove button. One row is open at a time.
-	let openId = $state<string | null>(null);
-	let swipe = $state<{ id: string; dx: number } | null>(null);
-	let press: {
-		id: string;
-		x: number;
-		y: number;
-		base: number;
-		axis: 'x' | 'y' | null;
-		held: boolean;
-		timer: ReturnType<typeof setTimeout>;
-	} | null = null;
-
-	function onpointerdown(e: PointerEvent, id: string) {
-		if (e.button !== 0 || dragItems) return;
-		if ((e.target as Element).closest('.grip, .remove')) return;
-		const timer = setTimeout(() => {
-			if (!press || press.id !== id || press.axis) return;
-			press.held = true;
-			openId = id;
-			navigator.vibrate?.(8);
-		}, LONG_PRESS_MS);
-		press = { id, x: e.clientX, y: e.clientY, base: openId === id ? -REVEAL_PX : 0, axis: null, held: false, timer };
-	}
-
-	function onpointermove(e: PointerEvent) {
-		if (!press) return;
-		const dx = e.clientX - press.x;
-		const dy = e.clientY - press.y;
-		if (!press.axis) {
-			if (Math.hypot(dx, dy) < SLOP_PX) return;
-			clearTimeout(press.timer);
-			if (press.held) return;
-			press.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
-			if (press.axis === 'y') {
-				press = null;
-				return;
-			}
-			(e.currentTarget as Element).setPointerCapture(e.pointerId);
-			if (openId !== press.id) openId = null;
-		}
-		// A little give past the button, none to the right.
-		const raw = press.base + dx;
-		const dxClamped = raw < -REVEAL_PX ? -REVEAL_PX + (raw + REVEAL_PX) / 4 : Math.min(0, raw);
-		swipe = { id: press.id, dx: dxClamped };
-	}
-
-	function onpointerup() {
-		if (!press) return;
-		clearTimeout(press.timer);
-		if (press.axis === 'x' && swipe) {
-			openId = swipe.dx < -REVEAL_PX / 2 ? press.id : null;
-		} else if (!press.axis && !press.held && openId) {
-			// A tap anywhere on a row closes the open one.
-			openId = null;
-		}
-		swipe = null;
-		press = null;
-	}
-
-	function onpointercancel() {
-		if (press) clearTimeout(press.timer);
-		swipe = null;
-		press = null;
-	}
-
-	function oncontextmenu(e: MouseEvent, id: string) {
-		// Touch long-press fires this too; we handle the hold ourselves.
-		e.preventDefault();
-		if (!press) openId = id;
-	}
-
-	function onwindowpointerdown(e: PointerEvent) {
-		if (openId && !(e.target as Element).closest?.('.item.open')) openId = null;
-	}
-
-	function onkeydown(e: KeyboardEvent) {
-		if (e.key === 'Escape' && openId) openId = null;
-	}
-
-	const offset = (id: string) => (swipe?.id === id ? swipe.dx : openId === id ? -REVEAL_PX : 0);
 </script>
 
 <svelte:head><title>Mine · Qify</title></svelte:head>
-<svelte:window onpointerdown={onwindowpointerdown} {onkeydown} />
 
 <header class="hd"><h1>Your songs</h1></header>
 
@@ -208,64 +62,35 @@
 
 	{#if items.length > 0}
 		<h2 class="lbl">In the queue <span class="hint">· drag to reorder</span></h2>
-		<div
-			class="zone"
-			use:dragHandleZone={{ items, flipDurationMs: flipMs, dropTargetStyle: {}, type: 'mine' }}
-			onconsider={consider}
-			onfinalize={finalize}
+		<ReorderList
+			{items}
+			type="mine"
+			gone={edits.isRemoving}
+			onreorder={(rows) => edits.reorder(rows.map((s) => s.id))}
 		>
-			{#each items as s (s.id)}
-				{@const open = openId === s.id}
-				{@const dx = offset(s.id)}
-				<div
-					class="item"
-					class:open
-					class:gone={edits.isRemoving(s.id)}
-					class:shadow={s[SHADOW_ITEM_MARKER_PROPERTY_NAME]}
-					animate:flip={{ duration: flipMs }}
-				>
-					<button
-						class="remove"
-						tabindex={open ? 0 : -1}
-						aria-hidden={!open}
-						style:opacity={Math.min(1, -dx / (REVEAL_PX * 0.6))}
-						onclick={() => remove(s)}
-					>
-						<Trash2 size={20} strokeWidth={2} />Remove
-					</button>
-					<div
-						class="fg"
-						class:moving={swipe?.id === s.id}
-						style:transform={dx ? `translateX(${dx}px)` : undefined}
-						onpointerdown={(e) => onpointerdown(e, s.id)}
-						{onpointermove}
-						{onpointerup}
-						{onpointercancel}
-						oncontextmenu={(e) => oncontextmenu(e, s.id)}
-						role="presentation"
-					>
-						<TrackRow art={s.artUrl} title={s.title} subtitle={s.artists}>
-							{#snippet leading()}
-								<span class="grip" use:dragHandle aria-label="Reorder {s.title}">
-									<GripVertical size={20} strokeWidth={2} />
-								</span>
-							{/snippet}
-							{#snippet meta()}
-								<span class="ellipsis">{s.artists}</span>
-								{#if s.likeCount > 0}
-									<span class="likes" aria-label="{s.likeCount} {s.likeCount === 1 ? 'like' : 'likes'}">
-										<Heart size={13} strokeWidth={0} fill="currentColor" />{s.likeCount}
-									</span>
-								{/if}
-							{/snippet}
-							{#snippet right()}
-								{formatEta(s.etaMs)}
-							{/snippet}
-						</TrackRow>
-					</div>
-				</div>
-			{/each}
-		</div>
+			{#snippet row(s)}
+				<TrackRow art={s.artUrl} title={s.title} subtitle={s.artists}>
+					{#snippet leading()}<Grip label="Reorder {s.title}" />{/snippet}
+					{#snippet meta()}
+						<span class="ellipsis">{s.artists}</span>
+						{#if s.likeCount > 0}
+							<span class="likes" aria-label="{s.likeCount} {s.likeCount === 1 ? 'like' : 'likes'}">
+								<Heart size={13} strokeWidth={0} fill="currentColor" />{s.likeCount}
+							</span>
+						{/if}
+					{/snippet}
+					{#snippet right()}{formatEta(s.etaMs)}{/snippet}
+					{#snippet trailing()}
+						<SongMenu
+							title={s.title}
+							actions={[
+								{ label: 'Remove from queue', icon: Trash2, danger: true, run: () => edits.remove(s.id) }
+							]}
+						/>
+					{/snippet}
+				</TrackRow>
+			{/snippet}
+		</ReorderList>
 	{/if}
 {/if}
 
@@ -312,101 +137,6 @@
 		font-weight: 400;
 	}
 
-	.zone {
-		outline: none;
-	}
-	.item {
-		position: relative;
-		overflow: hidden;
-		background: var(--bg);
-	}
-	.item.gone {
-		pointer-events: none;
-		animation: fold 200ms var(--ease-out) forwards;
-	}
-	@keyframes fold {
-		from {
-			max-height: 64px;
-		}
-		to {
-			max-height: 0;
-			opacity: 0;
-		}
-	}
-	.fg {
-		position: relative;
-		background: var(--bg);
-		touch-action: pan-y;
-		user-select: none;
-		-webkit-user-select: none;
-		-webkit-touch-callout: none;
-		transition: transform 200ms var(--ease-out);
-	}
-	.fg.moving {
-		transition: none;
-	}
-	.remove {
-		position: absolute;
-		top: 0;
-		right: 0;
-		bottom: 0;
-		width: 96px;
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		justify-content: center;
-		gap: 4px;
-		background: var(--danger);
-		color: var(--on-danger);
-		font-size: 12px;
-		font-weight: 600;
-	}
-	.remove:active {
-		background: var(--danger-press);
-	}
-
-	.grip {
-		flex: none;
-		width: 44px;
-		height: 44px;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		border-radius: 8px;
-		color: var(--icon-2);
-		cursor: grab;
-		touch-action: none;
-	}
-	.grip:active {
-		color: var(--text);
-	}
-
-	/* The gap a dragged song will drop into. */
-	.item.shadow .fg {
-		visibility: hidden;
-	}
-	.item.shadow {
-		background: var(--surface);
-		border-radius: 8px;
-	}
-	/* The song under the finger (the library moves a copy of the row to <body>). */
-	.item:global(#dnd-action-dragged-el) {
-		outline: none;
-		border-radius: 8px;
-		background: var(--elevated);
-		box-shadow: 0 10px 28px var(--shadow-lifted);
-	}
-	.item:global(#dnd-action-dragged-el) .fg {
-		background: var(--elevated);
-		transform: none !important;
-	}
-	.item:global(#dnd-action-dragged-el) .grip {
-		color: var(--text);
-		cursor: grabbing;
-	}
-	.item:global(#dnd-action-dragged-el) .remove {
-		display: none;
-	}
 
 	.ellipsis {
 		min-width: 0;

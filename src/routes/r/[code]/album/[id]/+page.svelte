@@ -77,7 +77,7 @@
 					<div class="title">{t.title}</div>
 				</div>
 				<span class="dur num">{formatDuration(t.durationMs)}</span>
-				<AddButton onadd={() => addTrack(room.code, t)} />
+				<AddButton row onadd={() => addTrack(room.code, t)} />
 			</li>
 		{/each}
 	</ol>
@@ -173,6 +173,7 @@
 		list-style: none;
 	}
 	.row {
+		position: relative;
 		display: flex;
 		align-items: center;
 		gap: 12px;

@@ -26,7 +26,15 @@ export interface Song {
 	orphanStart: number | null;
 	frozen: { start: number; finish: number } | null;
 	lockSnapshot: { committed: Record<MemberId, number>; laneOpenedV: number | null } | null;
+	/**
+	 * Set when the adder let the next song go first: this song sorts just behind that song's
+	 * position (a SortKey). Ordering only; tags and costs are unaffected. Absent in old rooms.
+	 */
+	passAfter?: SortKey | null;
 }
+
+/** Merged-queue position: start tag, then addedAt and adderId to break ties, then a bump. */
+export type SortKey = [start: number, addedAt: number, adderId: MemberId, bump: number];
 
 export interface QueueState {
 	v: number;

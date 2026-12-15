@@ -3,7 +3,6 @@
 	import ListMusic from '@lucide/svelte/icons/list-music';
 	import Lock from '@lucide/svelte/icons/lock';
 	import Search from '@lucide/svelte/icons/search';
-	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import Users from '@lucide/svelte/icons/users';
 	import Art from '../../../../lib/ui/Art.svelte';
 	import Avatar from '../../../../lib/ui/Avatar.svelte';
@@ -17,7 +16,7 @@
 	import SwipeRemove from '../../../../lib/ui/SwipeRemove.svelte';
 	import TrackRow from '../../../../lib/ui/TrackRow.svelte';
 	import { withMyOrder } from '../../../../lib/client/lane';
-	import { useMyLane } from '../../../../lib/client/my-lane.svelte';
+	import { songActions, useMyLane } from '../../../../lib/client/my-lane.svelte';
 	import { useRoom } from '../../../../lib/client/room.svelte';
 	import { formatDuration, formatEta } from '../../../../lib/client/format';
 	import type { SongView } from '../../../../lib/types';
@@ -154,9 +153,7 @@
 			{#if movable}
 				<SongMenu
 					title={s.title}
-					actions={[
-						{ label: 'Remove from queue', icon: Trash2, danger: true, run: () => edits.remove(s.id) }
-					]}
+					actions={songActions(room, edits, s.id)}
 				/>
 			{:else if !s.mine && !s.locked}
 				<LikeButton liked={s.likedByMe} title={s.title} onclick={() => toggleLike(s)} />

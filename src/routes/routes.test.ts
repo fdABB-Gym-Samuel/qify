@@ -1,3 +1,4 @@
+import { mergedQueue } from '../lib/server/queue/tags';
 import { isRedirect } from '@sveltejs/kit';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp, memberFromCookie, setApp, type App } from '../lib/server/app';
@@ -151,6 +152,18 @@ describe('routes', () => {
 		expect(rm.status).toBe(403);
 		expect(await rm.json()).toEqual({ error: 'forbidden' });
 		expect((await post(code, 'remove', cookie, { songId })).status).toBe(204);
+	});
+
+	it('pass lets the next song go first; only the adder may, and not with nothing behind', async () => {
+		const { code, cookie } = newRoom();
+		const g = await guestJoin(code, 'Bob');
+		const mine = (await (await post(code, 'add', cookie, { uri: tid('a') })).json()).songId;
+		const theirs = (await (await post(code, 'add', g.cookie, { uri: tid('b') })).json()).songId;
+		expect((await post(code, 'pass', g.cookie, { songId: mine })).status).toBe(403);
+		expect((await post(code, 'pass', g.cookie, { songId: theirs })).status).toBe(400);
+		expect((await post(code, 'pass', cookie, {})).status).toBe(400);
+		expect((await post(code, 'pass', cookie, { songId: mine })).status).toBe(204);
+		expect(mergedQueue(app.hub.findByCode(code)!.queue)).toEqual([theirs, mine]);
 	});
 
 	it('add trusts only the uri: spoofed fields are ignored, bad uris and unplayable tracks rejected', async () => {

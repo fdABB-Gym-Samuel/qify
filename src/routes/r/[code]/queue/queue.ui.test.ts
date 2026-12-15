@@ -71,6 +71,17 @@ describe('Queue page', () => {
 		expect(post).toHaveBeenCalledWith('ABCD', 'remove', { songId: 'a' });
 	});
 
+	it('lets the next song go first from the ⋯ menu, unless nothing is behind mine', async () => {
+		room.view = view({ later: [song('a'), other('x'), song('b')] });
+		render(Queue);
+		await fireEvent.click(screen.getByRole('button', { name: 'More for Song b' }));
+		expect(screen.queryByRole('button', { name: 'Let next song go first' })).toBeNull();
+		await fireEvent.keyDown(window, { key: 'Escape' });
+		await fireEvent.click(screen.getByRole('button', { name: 'More for Song a' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Let next song go first' }));
+		expect(post).toHaveBeenCalledWith('ABCD', 'pass', { songId: 'a' });
+	});
+
 	it('my locked up-next song can be neither moved nor removed', () => {
 		room.view = view({ upNext: song('n', { locked: true }), later: [other('x')] });
 		render(Queue);

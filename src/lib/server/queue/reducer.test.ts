@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { apply, QueueError, type QueueEvent } from './reducer';
-import { computeTags } from './tags';
+import { computeTags, mergedQueue } from './tags';
 import { emptyQueue, type QueueState } from './types';
 
 const sec = (n: number) => n * 1000;
@@ -255,5 +255,60 @@ describe('leave', () => {
 
 	it('unknown member is not_found', () => {
 		expect(codeOf(() => apply(scene(), { type: 'leave', memberId: 'zed' }))).toBe('not_found');
+	});
+});
+
+describe('pass (let the next song go first)', () => {
+	// Everyone starts level, so ties are broken by the order songs were added.
+	const base = () =>
+		run(
+			emptyQueue(),
+			join('a'),
+			join('b'),
+			join('c'),
+			song('A1', 'a', 100, 0),
+			song('B1', 'b', 100, 1),
+			song('C1', 'c', 100, 2),
+			song('A2', 'a', 100, 3),
+			song('B2', 'b', 100, 4)
+		);
+	const pass = (memberId: string, songId: string): QueueEvent => ({ type: 'pass', memberId, songId });
+
+	it('moves my song one place back, behind the song that was next', () => {
+		expect(mergedQueue(base())).toEqual(['A1', 'B1', 'C1', 'A2', 'B2']);
+		const st = apply(base(), pass('a', 'A1'));
+		expect(mergedQueue(st)).toEqual(['B1', 'A1', 'C1', 'A2', 'B2']);
+		expect(mergedQueue(apply(st, pass('a', 'A1')))).toEqual(['B1', 'C1', 'A1', 'A2', 'B2']);
+	});
+
+	it('when my own song is next, the two swap in my lane', () => {
+		const st = run(base(), pass('a', 'A1'), pass('a', 'A1'), pass('a', 'A1'));
+		expect(mergedQueue(st)).toEqual(['B1', 'C1', 'A2', 'A1', 'B2']);
+		expect(st.members.a.lane).toEqual(['A2', 'A1']);
+	});
+
+	it('changes nobody’s cost', () => {
+		const before = computeTags(base());
+		const after = computeTags(apply(base(), pass('a', 'A1')));
+		for (const id of ['B1', 'C1', 'B2']) expect(after.get(id)).toEqual(before.get(id));
+	});
+
+	it('the song that went first stays first once played, and mine plays next', () => {
+		let st = apply(base(), pass('a', 'A1'));
+		st = run(st, { type: 'lock', songId: 'B1' }, { type: 'playing', songId: 'B1' });
+		expect(mergedQueue(st)[0]).toBe('A1');
+	});
+
+	it('only the adder can pass, only while queued, and not the last song', () => {
+		expect(codeOf(() => apply(base(), pass('b', 'A1')))).toBe('forbidden');
+		expect(codeOf(() => apply(base(), pass('b', 'B2')))).toBe('invalid');
+		const locked = apply(base(), { type: 'lock', songId: 'A1' });
+		expect(codeOf(() => apply(locked, pass('a', 'A1')))).toBe('locked');
+		expect(codeOf(() => apply(base(), pass('a', 'nope')))).toBe('not_found');
+	});
+
+	it('a liked song can be passed by its adder alone', () => {
+		const st = run(base(), { type: 'like', memberId: 'c', songId: 'A1' }, pass('a', 'A1'));
+		expect(mergedQueue(st).indexOf('A1')).toBeGreaterThan(mergedQueue(st).indexOf('B1'));
 	});
 });

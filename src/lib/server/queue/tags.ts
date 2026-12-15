@@ -1,4 +1,4 @@
-import type { MemberId, QueueState, Song, SongId } from './types';
+import type { MemberId, QueueState, Song, SongId, SortKey } from './types';
 
 export interface Tag {
 	start: number;
@@ -49,16 +49,41 @@ export function computeTags(st: QueueState): Map<SongId, Tag> {
 	return tags;
 }
 
-/** Queued songs by start tag; ties by addedAt, then adderId. */
-export function mergedQueue(st: QueueState): SongId[] {
+export function compareKeys(a: SortKey, b: SortKey): number {
+	return a[0] - b[0] || a[1] - b[1] || (a[2] < b[2] ? -1 : a[2] > b[2] ? 1 : 0) || a[3] - b[3];
+}
+
+const after = (k: SortKey): SortKey => [k[0], k[1], k[2], k[3] + 1];
+const later = (a: SortKey, b: SortKey) => (compareKeys(a, b) >= 0 ? a : b);
+
+/**
+ * Where each queued song sorts: by start tag (ties by addedAt, then adderId), moved back behind
+ * the song it let go first (passAfter). A lane's songs always keep their lane order.
+ */
+export function sortKeys(st: QueueState): Map<SongId, SortKey> {
 	const tags = computeTags(st);
-	return [...tags.keys()].sort((a, b) => {
-		const sa = st.songs[a];
-		const sb = st.songs[b];
-		return (
-			tags.get(a)!.start - tags.get(b)!.start ||
-			sa.addedAt - sb.addedAt ||
-			(sa.adderId < sb.adderId ? -1 : sa.adderId > sb.adderId ? 1 : 0)
-		);
-	});
+	const keys = new Map<SongId, SortKey>();
+	const keyOf = (s: Song, prev: SortKey | null): SortKey => {
+		let k: SortKey = [tags.get(s.id)!.start, s.addedAt, s.adderId, 0];
+		if (s.passAfter) k = later(k, after(s.passAfter));
+		if (prev) k = later(k, after(prev));
+		return k;
+	};
+	for (const u of Object.values(st.members)) {
+		let prev: SortKey | null = null;
+		for (const id of u.lane) {
+			const s = st.songs[id];
+			if (!s || !tags.has(id)) continue;
+			prev = keyOf(s, prev);
+			keys.set(id, prev);
+		}
+	}
+	for (const id of tags.keys()) if (!keys.has(id)) keys.set(id, keyOf(st.songs[id], null));
+	return keys;
+}
+
+/** Queued songs in play order (see sortKeys); the song id settles any remaining tie. */
+export function mergedQueue(st: QueueState): SongId[] {
+	const keys = sortKeys(st);
+	return [...keys.keys()].sort((a, b) => compareKeys(keys.get(a)!, keys.get(b)!) || (a < b ? -1 : 1));
 }

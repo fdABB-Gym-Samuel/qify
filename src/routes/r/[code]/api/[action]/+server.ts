@@ -134,6 +134,7 @@ async function run(
 				break;
 			case 'like':
 			case 'unlike':
+			case 'pass':
 				if (!isStr(b.songId)) return err('invalid', 400);
 				app.hub.dispatch(room.id, { type: action, memberId, songId: b.songId });
 				break;

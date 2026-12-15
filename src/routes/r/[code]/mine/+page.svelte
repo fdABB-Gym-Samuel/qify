@@ -2,7 +2,6 @@
 	import Heart from '@lucide/svelte/icons/heart';
 	import ListMusic from '@lucide/svelte/icons/list-music';
 	import Search from '@lucide/svelte/icons/search';
-	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import EmptyState from '../../../../lib/ui/EmptyState.svelte';
 	import Grip from '../../../../lib/ui/Grip.svelte';
 	import ReorderList from '../../../../lib/ui/ReorderList.svelte';
@@ -11,7 +10,7 @@
 	import SwipeRemove from '../../../../lib/ui/SwipeRemove.svelte';
 	import TrackRow from '../../../../lib/ui/TrackRow.svelte';
 	import { formatEta } from '../../../../lib/client/format';
-	import { useMyLane } from '../../../../lib/client/my-lane.svelte';
+	import { songActions, useMyLane } from '../../../../lib/client/my-lane.svelte';
 	import { useRoom } from '../../../../lib/client/room.svelte';
 
 	const room = useRoom();
@@ -22,7 +21,6 @@
 	/** Their locked up-next song is no longer in the lane, but it is still their next song. */
 	const upNextMine = $derived(!!v?.upNext?.mine && !v.upNext.orphan);
 	const hasSongs = $derived(items.length > 0 || upNextMine);
-
 </script>
 
 <svelte:head><title>Mine · Qify</title></svelte:head>
@@ -85,9 +83,7 @@
 					{#snippet trailing()}
 						<SongMenu
 							title={s.title}
-							actions={[
-								{ label: 'Remove from queue', icon: Trash2, danger: true, run: () => edits.remove(s.id) }
-							]}
+							actions={songActions(room, edits, s.id)}
 						/>
 					{/snippet}
 				</TrackRow>

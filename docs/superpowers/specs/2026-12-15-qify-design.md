@@ -65,10 +65,10 @@ It should feel like a natural extension of Spotify, not a separate clunky websit
 
 Approved mockups are in `docs/superpowers/specs/mockups/` (HTML fragments; open in a browser). `queue-tab.html` option **A** and `search-browse-mine.html` (v5) are the approved direction; `room-tab-early.html` shows the Room tab, which was not revised (its per-person "+/−" balances must be dropped, see below).
 
-- **Queue:** the merged queue. Now-playing card at top (art, title, artist, who added it, progress). Then *Up next* (the locked song, marked with a lock icon) and *Later*. Each row: album art, title, adder's avatar/name, like count + like button, duration, and "in ~X min". Rows by other people have a like button.
-- **Search:** header shows a pill *"You're up in ~X min"*. Search field, filter chips (All / Songs / Artists / Albums / Playlists), top result, results. Each song row has a **+** button: **one tap adds it**. The + turns into a ✓ for about 1.5 s and then reverts to + (adding the same song again is allowed). A toast confirms *"Added · plays in ~X min"* with **Undo**.
+- **Queue:** the merged queue. Now-playing card at top (art, title, artist, who added it, progress). Then *Up next* (the locked song, marked with a lock icon) and *Later*. Each row: album art, title, adder's avatar/name, like count + like button, duration, and "in ~X min". Rows by other people have a like button. Your own unlocked rows have a drag handle (drag swaps them between your own slots; nobody else moves) and a ⋯ menu instead. *Changed after the first real test.*
+- **Search:** header shows a pill *"You're up in ~X min"*. Search field, filter chips (All / Songs / Artists / Albums / Playlists), top result, results. Each song row has a **+** button: **one tap anywhere on the row adds it**. The + turns into a ✓ for about 1.5 s and then reverts to + (adding the same song again is allowed). A toast confirms *"Added · plays in ~X min"* with **Undo**.
 - **Artist / album / playlist pages:** Spotify-like browsing. Artist: hero and their albums/singles only. There is **no Popular/Songs section** (Spotify removed top tracks for development-mode apps, and the user chose to drop the section rather than substitute it). This differs from the mockup. Album/playlist: cover, title, track list, each track with +. The ETA pill stays visible while browsing.
-- **Mine:** a card *"Your next song plays in ~X min"* (one line of label, one big number, nothing else). Below, *"In the queue · drag to reorder"*: your unlocked songs with a **drag handle (≡) on the left**, art, title, like count, and per-song ETA. Swipe or long-press to remove.
+- **Mine:** a card *"Your next song plays in ~X min"* (one line of label, one big number, nothing else). Below, *"In the queue · drag to reorder"*: your unlocked songs with a **drag handle (≡) on the left**, art, title, like count, and per-song ETA. Each row has a ⋯ menu (*Let next song go first*, *Remove from queue*); on touch screens, swipe or long-press also removes.
 - **Room:** QR + code, the device playing, member list (name, avatar, host badge), *Leave room*. The host gets a ⋯ per member (remove) and playback controls (choose device, start, pause, skip). **No airtime/balance numbers** anywhere.
 - **Now:** big now-playing view with art, progress, who added it, like button, "Open in Spotify" link.
 
@@ -128,6 +128,11 @@ Consequences (intended):
   - Their likes on other people's songs are removed (those songs' remaining payers pay larger shares).
   - Their locked song (if any) plays as planned.
 - If an orphaned song later loses all its likers, it is removed.
+
+### Let the next song go first
+
+- The adder alone decides, also for a liked song (likers pay the same; asking them would stall the action, since the next song locks 30 s before it plays). *User decision after the first real test.*
+- The song moves one place back in the merged queue, behind the song that was next: it stores that song's sort position and sorts just after it. Tags and costs are untouched, so nobody else's place or cost changes. A lane always keeps its own order: if the next song is the adder's own, the two swap in the lane (the other song takes over the passed position).
 
 ### Undo / remove
 

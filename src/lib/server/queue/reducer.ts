@@ -1,4 +1,4 @@
-import { computeTags, mergedQueue, pendingShares } from './tags';
+import { computeTags, mergedQueue, pendingShares, sortKeys } from './tags';
 import type { MemberId, QueueState, Song, SongId } from './types';
 
 export type QueueEvent =
@@ -6,11 +6,12 @@ export type QueueEvent =
 	| { type: 'leave'; memberId: MemberId } // explicit leave or host removal
 	| {
 			type: 'add';
-			song: Omit<Song, 'status' | 'likers' | 'orphanStart' | 'frozen' | 'lockSnapshot'>;
+			song: Omit<Song, 'status' | 'likers' | 'orphanStart' | 'frozen' | 'lockSnapshot' | 'passAfter'>;
 	  }
 	| { type: 'remove'; memberId: MemberId; songId: SongId }
 	| { type: 'reorder'; memberId: MemberId; lane: SongId[] }
 	| { type: 'like' | 'unlike'; memberId: MemberId; songId: SongId }
+	| { type: 'pass'; memberId: MemberId; songId: SongId } // let the next song go first
 	| { type: 'lock'; songId: SongId }
 	| { type: 'playing'; songId: SongId }
 	| { type: 'foreign' }
@@ -46,6 +47,8 @@ export function apply(st: QueueState, ev: QueueEvent): QueueState {
 		case 'like':
 		case 'unlike':
 			return like(next, ev.memberId, ev.songId, ev.type === 'like');
+		case 'pass':
+			return pass(next, ev.memberId, ev.songId);
 		case 'lock':
 			return lock(next, ev.songId);
 		case 'playing':
@@ -140,6 +143,32 @@ function like(st: QueueState, memberId: MemberId, songId: SongId, on: boolean): 
 	} else {
 		s.likers = s.likers.filter((id) => id !== memberId);
 		dropIfDeadOrphan(st, s);
+	}
+	return st;
+}
+
+/**
+ * The adder lets the song behind theirs go first. Behind one of their own songs, the two swap
+ * in the lane (the other song takes over this one's place). Liked songs too: likers pay the same.
+ */
+function pass(st: QueueState, memberId: MemberId, songId: SongId): QueueState {
+	const m = member(st, memberId);
+	const s = song(st, songId);
+	if (s.adderId !== memberId || s.orphanStart !== null) throw new QueueError('forbidden', 'not your song');
+	if (s.status !== 'queued') throw new QueueError('locked', 'song is locked');
+	const order = mergedQueue(st);
+	const nextId = order[order.indexOf(songId) + 1];
+	if (!nextId) throw new QueueError('invalid', 'nothing behind it');
+	const n = st.songs[nextId];
+	if (m.lane.includes(nextId)) {
+		const i = m.lane.indexOf(songId);
+		const j = m.lane.indexOf(nextId);
+		m.lane[i] = nextId;
+		m.lane[j] = songId;
+		n.passAfter = s.passAfter ?? null;
+		s.passAfter = null;
+	} else {
+		s.passAfter = sortKeys(st).get(nextId)!;
 	}
 	return st;
 }

@@ -195,8 +195,14 @@ export class RoomHub {
 	}
 
 	private broadcast(room: Room): void {
-		for (const sub of [...(this.subs.get(room.id) ?? [])]) {
-			sub.push(buildView(room, sub.memberId, this.now()));
+		const set = this.subs.get(room.id);
+		for (const sub of [...(set ?? [])]) {
+			try {
+				sub.push(buildView(room, sub.memberId, this.now()));
+			} catch {
+				// A dead subscriber (e.g. closed SSE stream) must not fail the mutation or starve others.
+				set?.delete(sub);
+			}
 		}
 	}
 }

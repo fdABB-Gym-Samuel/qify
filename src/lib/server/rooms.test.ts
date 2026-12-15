@@ -76,6 +76,23 @@ describe('RoomHub', () => {
 		expect(got).toEqual([1]);
 	});
 
+	it('a throwing subscriber is dropped and does not break dispatch or other subscribers', () => {
+		const hub = mk();
+		const { roomId, memberId } = hub.createRoom('h1', 'Host');
+		let bad = 0;
+		const got: number[] = [];
+		hub.subscribe(roomId, memberId, () => {
+			bad++;
+			throw new Error('closed');
+		});
+		hub.subscribe(roomId, memberId, (v) => got.push(v.later.length));
+		expect(() => hub.dispatch(roomId, addEv('s1', memberId))).not.toThrow();
+		expect(() => hub.dispatch(roomId, addEv('s2', memberId))).not.toThrow();
+		expect(bad).toBe(1);
+		expect(got).toEqual([1, 2]);
+		expect(hub.get(roomId)!.queue.songs['s1']).toBeDefined();
+	});
+
 	it('personalizes view: mine, likedByMe, nextEtaMs, active members only', () => {
 		const hub = mk();
 		const { roomId, memberId: host } = hub.createRoom('h1', 'Host');

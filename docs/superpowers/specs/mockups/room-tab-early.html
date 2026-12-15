@@ -1,0 +1,71 @@
+<style>
+  .phones{display:flex;gap:28px;flex-wrap:wrap;justify-content:center}
+  .ph{width:300px;height:600px;background:#121212;border-radius:28px;border:6px solid #2a2a2a;overflow:hidden;position:relative;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#fff;font-size:13px}
+  .ph *{box-sizing:border-box}
+  .top{padding:16px 16px 8px;display:flex;justify-content:space-between;align-items:center}
+  .top b{font-size:18px}
+  .pill{background:#2a2a2a;border-radius:99px;padding:4px 10px;font-size:11px;color:#b3b3b3}
+  .pill.g{background:#1db95422;color:#1ed760}
+  .art{width:40px;height:40px;border-radius:4px;flex:none}
+  .sec{padding:8px 16px 4px;color:#b3b3b3;font-size:11px;text-transform:uppercase;letter-spacing:.08em}
+  .row{display:flex;gap:10px;align-items:center;padding:7px 16px}
+  .row .t{flex:1;min-width:0}.row .t div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .sub{color:#b3b3b3;font-size:12px}
+  .r{text-align:right;color:#b3b3b3;font-size:12px;line-height:1.4}
+  .tabs{position:absolute;bottom:0;left:0;right:0;background:#000;display:flex;justify-content:space-around;padding:10px 0 14px;font-size:11px;color:#b3b3b3}
+  .tabs .on{color:#fff;font-weight:600}
+  .search{margin:0 16px 6px;background:#fff;color:#555;border-radius:6px;padding:9px 10px;font-size:13px}
+  .sheet{position:absolute;left:0;right:0;bottom:0;background:#282828;border-radius:14px 14px 0 0;padding:14px 16px 20px;box-shadow:0 -10px 30px #000a}
+  .btn{background:#1ed760;color:#000;font-weight:700;border-radius:99px;padding:10px;text-align:center;margin-top:12px}
+  .ring{width:120px;height:120px;border-radius:50%;margin:8px auto;background:conic-gradient(#1ed760 0 62%,#333 62% 100%);display:flex;align-items:center;justify-content:center}
+  .ring div{width:96px;height:96px;border-radius:50%;background:#121212;display:flex;flex-direction:column;align-items:center;justify-content:center}
+  .grip{color:#666;font-size:14px}
+  .av{width:28px;height:28px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:#000;flex:none}
+  .leave{margin:16px;border:1px solid #666;border-radius:99px;padding:9px;text-align:center;color:#fff}
+  .warn{color:#f5a623}
+</style>
+
+<h2>The rest of the app, built on A</h2>
+<p class="subtitle">Same visual language as the Queue tab. React to anything: what's wrong, missing, or unnecessary.</p>
+
+<div class="phones">
+
+<div class="ph">
+  <div class="top"><b>Search</b><span class="pill g">6:30 airtime</span></div>
+  <div class="search">🔍 pyramids</div>
+  <div class="row"><div class="art" style="background:#9b3de8"></div><div class="t"><div>Pyramids</div><div class="sub">Frank Ocean</div></div><div class="r">9:53</div></div>
+  <div class="row"><div class="art" style="background:#3de8e0"></div><div class="t"><div>Pyramid Song</div><div class="sub">Radiohead</div></div><div class="r">4:49</div></div>
+  <div class="row"><div class="art" style="background:#e86a3d"></div><div class="t"><div>Pyramids (Live)</div><div class="sub">Frank Ocean</div></div><div class="r">10:12</div></div>
+  <div class="sheet">
+    <div style="display:flex;gap:10px;align-items:center"><div class="art" style="background:#9b3de8"></div><div><b>Pyramids</b><div class="sub">Frank Ocean · 9:53</div></div></div>
+    <div style="margin-top:12px;line-height:1.6">Plays in <b>~14 min</b><br>Uses <b>9:53</b> of your 6:30 <span class="warn">→ you'll be 3:23 behind</span><br><span class="sub">Your next song would wait ~10 min longer. Likes from others lower the cost.</span></div>
+    <div class="btn">Add to queue</div>
+  </div>
+  <div class="tabs"><span>Now</span><span>Queue</span><span class="on">Search</span><span>Mine</span><span>Room</span></div>
+</div>
+
+<div class="ph">
+  <div class="top"><b>My songs</b></div>
+  <div class="ring"><div><b style="font-size:20px">6:30</b><span class="sub">airtime</span></div></div>
+  <div class="sub" style="text-align:center;margin-bottom:6px">Earning ~1 min every 5 min · max 15:00</div>
+  <div class="sec">Your lane — drag to reorder</div>
+  <div class="row"><span class="grip">≡</span><div class="art" style="background:#e83d6a"></div><div class="t"><div>Electric Feel</div><div class="sub"><span style="color:#1ed760">♥ 1</span> · you pay 1:55</div></div><div class="r">in ~15 min</div></div>
+  <div class="row"><span class="grip">≡</span><div class="art" style="background:#3d6ae8"></div><div class="t"><div>Nightcall</div><div class="sub">♡ · you pay 4:18</div></div><div class="r">in ~31 min</div></div>
+  <div class="row"><span class="grip">≡</span><div class="art" style="background:#e8c03d"></div><div class="t"><div>Get Lucky</div><div class="sub">♡ · you pay 6:09</div></div><div class="r">in ~44 min</div></div>
+  <div class="tabs"><span>Now</span><span>Queue</span><span>Search</span><span class="on">Mine</span><span>Room</span></div>
+</div>
+
+<div class="ph">
+  <div class="top"><b>Room</b><span class="pill">Code: KQ4T</span></div>
+  <div style="margin:4px auto 8px;width:110px;height:110px;background:repeating-conic-gradient(#fff 0 25%,#000 0 50%) 0 0/22px 22px;border:6px solid #fff;border-radius:6px"></div>
+  <div class="sub" style="text-align:center">Scan to join · Playing on <b style="color:#fff">Living room speaker</b></div>
+  <div class="sec">5 people</div>
+  <div class="row"><span class="av" style="background:#7ad">S</span><div class="t"><div>Sam <span class="sub">· host</span></div></div><div class="r">+0:30</div></div>
+  <div class="row"><span class="av" style="background:#f9a">A</span><div class="t"><div>Alice</div></div><div class="r">+1:40</div></div>
+  <div class="row"><span class="av" style="background:#fd6">B</span><div class="t"><div>Bob</div></div><div class="r">−6:10 &nbsp;<span style="color:#fff">⋯</span></div></div>
+  <div class="row"><span class="av" style="background:#c9f">E</span><div class="t"><div>Eva</div></div><div class="r">+4:05</div></div>
+  <div class="leave">Leave room</div>
+  <div class="tabs"><span>Now</span><span>Queue</span><span>Search</span><span>Mine</span><span class="on">Room</span></div>
+</div>
+
+</div>

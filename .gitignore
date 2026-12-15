@@ -1,0 +1,7 @@
+.superpowers/
+node_modules/
+.svelte-kit/
+build/
+*.db
+result
+.env

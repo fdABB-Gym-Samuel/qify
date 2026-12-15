@@ -1,0 +1,89 @@
+<style>
+  .phones{display:flex;gap:28px;flex-wrap:wrap;justify-content:center}
+  .ph{width:300px;height:600px;background:#121212;border-radius:28px;border:6px solid #2a2a2a;overflow:hidden;position:relative;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#fff;font-size:13px}
+  .ph *{box-sizing:border-box}
+  .top{padding:16px 16px 8px;display:flex;justify-content:space-between;align-items:center}
+  .top b{font-size:18px}
+  .pill{background:#2a2a2a;border-radius:99px;padding:4px 10px;font-size:11px;color:#b3b3b3}
+  .pill.g{background:#1db95422;color:#1ed760}
+  .np{margin:4px 12px 10px;background:linear-gradient(135deg,#5b2a86,#2a2a2a);border-radius:10px;padding:10px;display:flex;gap:10px;align-items:center}
+  .art{width:40px;height:40px;border-radius:4px;flex:none}
+  .bar{height:3px;background:#ffffff33;border-radius:2px;margin-top:6px}.bar i{display:block;height:100%;width:62%;background:#fff;border-radius:2px}
+  .sec{padding:6px 16px;color:#b3b3b3;font-size:11px;text-transform:uppercase;letter-spacing:.08em}
+  .row{display:flex;gap:10px;align-items:center;padding:7px 16px}
+  .row .t{flex:1;min-width:0}.row .t div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .sub{color:#b3b3b3;font-size:11.5px}
+  .av{width:18px;height:18px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#000;vertical-align:middle}
+  .r{text-align:right;color:#b3b3b3;font-size:11.5px;line-height:1.4}
+  .lock{color:#1ed760;font-size:11px}
+  .tabs{position:absolute;bottom:0;left:0;right:0;background:#000d;display:flex;justify-content:space-around;padding:10px 0 14px;font-size:11px;color:#b3b3b3}
+  .tabs .on{color:#fff;font-weight:600}
+  .heart{color:#1ed760}
+  .tl{margin:0 16px;display:flex;flex-direction:column;gap:3px}
+  .blk{border-radius:6px;padding:6px 8px;color:#000;font-size:11.5px;display:flex;justify-content:space-between;align-items:flex-start}
+  .ln{display:flex;gap:6px;padding:0 12px}
+  .lane{flex:1;background:#1e1e1e;border-radius:8px;padding:6px;min-width:0}
+  .lane .s{background:#2a2a2a;border-radius:4px;padding:4px 5px;margin-top:4px;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+</style>
+
+<h2>Queue tab — which layout feels right?</h2>
+<p class="subtitle">All three use a dark, Spotify-adjacent look (own name and colors, no Spotify branding). Click the one you prefer; mixing is fine — say so in the terminal.</p>
+
+<div class="cards">
+
+<div class="card" data-choice="list" onclick="toggleSelect(this)">
+<div class="card-image" style="background:#000;padding:16px">
+<div class="ph">
+  <div class="top"><b>Queue</b><span class="pill g">● 5 in room</span></div>
+  <div class="np"><div class="art" style="background:#e8a33d"></div><div style="flex:1"><div><b>Midnight City</b></div><div class="sub">M83 · <span class="av" style="background:#7ad">S</span> Sam</div><div class="bar"><i></i></div></div></div>
+  <div class="sec">Up next</div>
+  <div class="row"><div class="art" style="background:#3d8be8"></div><div class="t"><div>Dreams</div><div class="sub"><span class="av" style="background:#f9a">A</span> Alice · <span class="heart">♥ 2</span></div></div><div class="r">4:17<br><span class="lock">🔒 locked</span></div></div>
+  <div class="sec">Later</div>
+  <div class="row"><div class="art" style="background:#9b3de8"></div><div class="t"><div>Pyramids</div><div class="sub"><span class="av" style="background:#fd6">B</span> Bob · ♡</div></div><div class="r">9:53<br>in ~5 min</div></div>
+  <div class="row"><div class="art" style="background:#e83d6a"></div><div class="t"><div>Electric Feel</div><div class="sub"><span class="av" style="background:#7ad">S</span> Sam · <span class="heart">♥ 1</span></div></div><div class="r">3:49<br>in ~15 min</div></div>
+  <div class="row"><div class="art" style="background:#3de8a3"></div><div class="t"><div>Holocene</div><div class="sub"><span class="av" style="background:#c9f">E</span> Eva · ♡</div></div><div class="r">5:36<br>in ~19 min</div></div>
+  <div class="row"><div class="art" style="background:#e8d63d"></div><div class="t"><div>Tame</div><div class="sub"><span class="av" style="background:#f9a">A</span> Alice · ♡</div></div><div class="r">2:12<br>in ~24 min</div></div>
+  <div class="tabs"><span>Now</span><span class="on">Queue</span><span>Search</span><span>Mine</span><span>Room</span></div>
+</div></div>
+<div class="card-body"><h3>A · Spotify-style list</h3><p>Looks like Spotify's own queue: art, title, who added it, likes, length and "plays in ~X min". Most familiar.</p></div>
+</div>
+
+<div class="card" data-choice="timeline" onclick="toggleSelect(this)">
+<div class="card-image" style="background:#000;padding:16px">
+<div class="ph">
+  <div class="top"><b>Queue</b><span class="pill">Total 25:47</span></div>
+  <div class="np"><div class="art" style="background:#e8a33d"></div><div style="flex:1"><div><b>Midnight City</b></div><div class="sub">M83 · <span class="av" style="background:#7ad">S</span> Sam</div><div class="bar"><i></i></div></div></div>
+  <div class="sec">Block height = song length</div>
+  <div class="tl">
+    <div class="blk" style="background:#f9a;height:43px"><span><b>Dreams</b> · Alice 🔒</span><span>4:17</span></div>
+    <div class="blk" style="background:#fd6;height:99px"><span><b>Pyramids</b> · Bob</span><span>9:53</span></div>
+    <div class="blk" style="background:#7ad;height:38px"><span><b>Electric Feel</b> · Sam ♥1</span><span>3:49</span></div>
+    <div class="blk" style="background:#c9f;height:56px"><span><b>Holocene</b> · Eva</span><span>5:36</span></div>
+    <div class="blk" style="background:#f9a;height:24px"><span><b>Tame</b> · Alice</span><span>2:12</span></div>
+  </div>
+  <div class="tabs"><span>Now</span><span class="on">Queue</span><span>Search</span><span>Mine</span><span>Room</span></div>
+</div></div>
+<div class="card-body"><h3>B · Timeline blocks</h3><p>Each song is a block whose size is its length, colored by person. Who's taking the airtime is obvious at a glance; less Spotify-like.</p></div>
+</div>
+
+<div class="card" data-choice="lanes" onclick="toggleSelect(this)">
+<div class="card-image" style="background:#000;padding:16px">
+<div class="ph">
+  <div class="top"><b>Queue</b><span class="pill g">● 5 in room</span></div>
+  <div class="np"><div class="art" style="background:#e8a33d"></div><div style="flex:1"><div><b>Midnight City</b></div><div class="sub">M83 · <span class="av" style="background:#7ad">S</span> Sam</div><div class="bar"><i></i></div></div></div>
+  <div class="sec">Up next (merged)</div>
+  <div class="row"><div class="art" style="background:#3d8be8"></div><div class="t"><div>Dreams · Alice</div></div><div class="r">4:17 <span class="lock">🔒</span></div></div>
+  <div class="row"><div class="art" style="background:#9b3de8"></div><div class="t"><div>Pyramids · Bob</div></div><div class="r">9:53</div></div>
+  <div class="sec">Everyone's lane</div>
+  <div class="ln">
+    <div class="lane"><span class="av" style="background:#f9a">A</span> <span class="sub">+1:40</span><div class="s">Tame 2:12</div><div class="s">Hey Ya 3:55</div></div>
+    <div class="lane"><span class="av" style="background:#fd6">B</span> <span class="sub">−6:10</span><div class="s">Royals 3:10</div></div>
+    <div class="lane"><span class="av" style="background:#7ad">S</span> <span class="sub">+0:30</span><div class="s">Electric 3:49</div></div>
+    <div class="lane"><span class="av" style="background:#c9f">E</span> <span class="sub">+4:05</span><div class="s">Holocene 5:36</div><div class="s">Bloom 4:01</div></div>
+  </div>
+  <div class="tabs"><span>Now</span><span class="on">Queue</span><span>Search</span><span>Mine</span><span>Room</span></div>
+</div></div>
+<div class="card-body"><h3>C · Merged list + lanes</h3><p>Short merged "up next", then a column per person showing their songs and how far ahead/behind their airtime is. Explains the fairness, but busier.</p></div>
+</div>
+
+</div>

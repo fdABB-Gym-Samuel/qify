@@ -320,7 +320,33 @@ describe('EngineRunner', () => {
 		expect(player.calls.filter((c) => c[0] === 'queue')).toEqual([]);
 	});
 
-	it('hostCommand start failure puts the room back to not_started and stops the engine', async () => {
+	it('a not-started room goes live when the host plays music in Spotify, then queues our song', async () => {
+		const { hub, roomId, memberId, player, timers, runner } = setup('not_started');
+		hub.dispatch(roomId, addEv('s1', memberId));
+		runner.start(roomId);
+		await timers.fire(); // nothing playing yet
+		expect(hub.get(roomId)!.status).toBe('not_started');
+		player.snapshot = snap(uri('x'), 100_000);
+		await timers.fire();
+		const room = hub.get(roomId)!;
+		expect(room.status).toBe('live');
+		expect(room.nowPlaying?.trackUri).toBe(uri('x'));
+		expect(player.actions()).toEqual([]);
+		player.snapshot = snap(uri('x'), 160_000);
+		await timers.fire();
+		expect(player.actions()).toEqual([['queue', uri('s1')]]);
+	});
+
+	it('a not-started room never auto-ends', async () => {
+		const { hub, roomId, timers, runner } = setup('not_started');
+		runner.start(roomId);
+		await timers.fire();
+		t += AUTO_END_MS + 1;
+		await timers.fire();
+		expect(hub.get(roomId)!.status).toBe('not_started');
+	});
+
+	it('hostCommand start failure puts the room back to not_started and keeps watching', async () => {
 		const { hub, roomId, memberId, player, timers, runner } = setup('not_started');
 		hub.dispatch(roomId, addEv('s1', memberId));
 		player.fail.play = new SpotifyError('no active device', 404, 'no_device');
@@ -330,7 +356,7 @@ describe('EngineRunner', () => {
 		expect(room.queue.lockedId).toBeNull();
 		expect(mergedQueue(room.queue)).toEqual(['s1']);
 		expect(room.engineError).toBe('no_device');
-		expect(timers.pending).toEqual([]);
+		expect(timers.pending).toHaveLength(1);
 	});
 
 	it('host commands are refused in the wrong room state', async () => {

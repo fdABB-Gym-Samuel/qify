@@ -17,6 +17,8 @@ export const GET = async ({ url, cookies }) => {
 		const me = await getMe(tokens.accessToken, app.fetch);
 		app.tokens.save(me.id, me.display_name, tokens);
 		created = app.hub.createRoom(me.id, me.display_name);
+		// Watch Spotify from the start: music the host plays there makes the room live.
+		app.runner.start(created.roomId);
 	} catch (e) {
 		console.error('auth callback failed', e);
 		redirect(302, '/?error=auth');

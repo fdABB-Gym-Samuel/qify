@@ -93,7 +93,6 @@ export class EngineRunner {
 				} catch (e) {
 					// Nothing started: let the host fix the device and press Start again.
 					this.hub.update(roomId, { status: 'not_started' });
-					this.stop(roomId);
 					throw e;
 				}
 				break;
@@ -237,7 +236,11 @@ export class EngineRunner {
 		});
 		if (failure) throw failure;
 
-		if (engine.lastPlayingAt !== null && now - engine.lastPlayingAt >= AUTO_END_MS) {
+		if (
+			this.room(roomId).status !== 'not_started' &&
+			engine.lastPlayingAt !== null &&
+			now - engine.lastPlayingAt >= AUTO_END_MS
+		) {
 			this.hub.update(roomId, { status: 'ended' });
 			this.stop(roomId);
 			return 0;

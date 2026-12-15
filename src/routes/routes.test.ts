@@ -292,7 +292,7 @@ describe('routes', () => {
 		expect(jar.get(SESSION_COOKIE)).toBeTruthy();
 		expect(memberFromCookie(app, jar.get(SESSION_COOKIE))).not.toBeNull();
 		expect(app.db.prepare('SELECT refresh_token FROM hosts').get()).toEqual({ refresh_token: 'RT' });
-		// A not-started room leaves the host's own playback alone: the engine starts on Start.
-		expect(started).not.toHaveBeenCalled();
+		// The engine watches the new room at once (it only goes live when music plays).
+		expect(started).toHaveBeenCalledOnce();
 	});
 });

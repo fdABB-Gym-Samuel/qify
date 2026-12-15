@@ -68,10 +68,20 @@ function plan(
 }
 
 describe('planTick', () => {
-	it('not_started does nothing even while Spotify plays', () => {
+	it('not_started goes live when Spotify starts playing, without touching playback', () => {
 		const q = run(base(), add('s1'));
-		const r = plan(q, snap(uri('x'), 170_000), eng({ lastTrackUri: uri('x') }), 'not_started');
-		expect(r.actions).toEqual([]);
+		// Even with the head song due: going live is all this tick does.
+		const r = plan(q, snap(uri('x'), 170_000), eng(), 'not_started');
+		expect(r.actions).toEqual([{ type: 'setStatus', status: 'live' }]);
+		expect(r.engine.lastTrackUri).toBe(uri('x'));
+	});
+
+	it('not_started stays put while nothing plays', () => {
+		const q = run(base(), add('s1'));
+		expect(plan(q, null, eng(), 'not_started').actions).toEqual([]);
+		const paused = { ...snap(uri('x'), 60_000), isPlaying: false };
+		expect(plan(q, paused, eng(), 'not_started').actions).toEqual([]);
+		expect(plan(q, null, eng({ stoppedTicks: 5 }), 'not_started').actions).toEqual([]);
 	});
 
 	it('locks head at ≤30s remaining', () => {

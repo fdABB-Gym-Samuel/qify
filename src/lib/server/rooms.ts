@@ -157,9 +157,10 @@ export class RoomHub {
 		};
 	}
 
-	liveRoomIds(): string[] {
+	/** Rooms the engine watches: every room that has not ended. */
+	openRoomIds(): string[] {
 		const rows = this.db
-			.prepare("SELECT id FROM rooms WHERE status IN ('live','paused')")
+			.prepare("SELECT id FROM rooms WHERE status <> 'ended'")
 			.all() as { id: string }[];
 		return rows.map((r) => r.id);
 	}

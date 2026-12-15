@@ -31,7 +31,7 @@ export function createApp({ db, fetch: f, now, config, timers }: AppDeps) {
 		now,
 		timers
 	);
-	for (const id of hub.liveRoomIds()) runner.start(id);
+	for (const id of hub.openRoomIds()) runner.start(id);
 	return { db, hub, tokens, catalog, runner, config, fetch: f, now };
 }
 

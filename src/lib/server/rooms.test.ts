@@ -54,7 +54,11 @@ describe('RoomHub', () => {
 		expect(room.queue.lockedId).toBe('s1');
 		expect(room.status).toBe('live');
 		expect(room.deviceId).toBe('dev');
-		expect(hub2.liveRoomIds()).toEqual([roomId]);
+		expect(hub2.openRoomIds()).toEqual([roomId]);
+		hub2.update(roomId, { status: 'not_started' });
+		expect(hub2.openRoomIds()).toEqual([roomId]);
+		hub2.update(roomId, { status: 'ended' });
+		expect(hub2.openRoomIds()).toEqual([]);
 	});
 
 	it('rethrows QueueError and leaves state unchanged', () => {

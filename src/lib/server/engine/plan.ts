@@ -141,6 +141,11 @@ export function planTick(input: {
 		actions.push({ type: 'dispatch', event });
 	};
 
+	// Not started: the host started music in Spotify itself. Adopt it; touch nothing.
+	if (status === 'not_started') {
+		if (p?.isPlaying && p.trackUri) actions.push({ type: 'setStatus', status: 'live' });
+		return done();
+	}
 	if (status !== 'live' && status !== 'paused') return done();
 
 	// 1. Track changes (live or paused: a song can start and be paused between two ticks).

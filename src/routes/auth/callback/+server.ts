@@ -21,7 +21,6 @@ export const GET = async ({ url, cookies }) => {
 		console.error('auth callback failed', e);
 		redirect(302, '/?error=auth');
 	}
-	app.runner.start(created.roomId);
 	setSession(app, cookies, created.roomId, created.memberId);
 	redirect(302, `/r/${created.code}/queue`);
 };

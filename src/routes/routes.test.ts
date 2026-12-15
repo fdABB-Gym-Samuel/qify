@@ -1,5 +1,5 @@
 import { isRedirect } from '@sveltejs/kit';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp, memberFromCookie, setApp, type App } from '../lib/server/app';
 import { openDb } from '../lib/server/db';
 import { loadConfig } from '../lib/server/config';
@@ -51,7 +51,10 @@ beforeEach(() => {
 	app = createApp({ db: openDb(':memory:'), fetch: fakeFetch, now: Date.now, config: cfg, timers: noTimers });
 	setApp(app);
 });
-afterEach(() => setApp(null));
+afterEach(() => {
+	setApp(null);
+	vi.restoreAllMocks();
+});
 
 function cookies(initial: Record<string, string> = {}) {
 	const jar = { ...initial };
@@ -281,6 +284,7 @@ describe('routes', () => {
 		);
 		expect(bad.location).toBe('/?error=auth');
 
+		const started = vi.spyOn(app.runner, 'start');
 		const cb = await redirectOf(() => (callback as any)(ev({ jar, url: `http://x/auth/callback?code=c&state=${state}` })));
 		const room = app.db.prepare('SELECT code, host_spotify_id FROM rooms').get() as any;
 		expect(room.host_spotify_id).toBe('host1');
@@ -288,5 +292,7 @@ describe('routes', () => {
 		expect(jar.get(SESSION_COOKIE)).toBeTruthy();
 		expect(memberFromCookie(app, jar.get(SESSION_COOKIE))).not.toBeNull();
 		expect(app.db.prepare('SELECT refresh_token FROM hosts').get()).toEqual({ refresh_token: 'RT' });
+		// A not-started room leaves the host's own playback alone: the engine starts on Start.
+		expect(started).not.toHaveBeenCalled();
 	});
 });

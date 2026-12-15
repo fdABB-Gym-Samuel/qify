@@ -1,4 +1,4 @@
-import { computeTags } from './tags';
+import { computeTags, mergedQueue, pendingShares } from './tags';
 import type { MemberId, QueueState, Song, SongId } from './types';
 
 export type QueueEvent =
@@ -10,7 +10,12 @@ export type QueueEvent =
 	  }
 	| { type: 'remove'; memberId: MemberId; songId: SongId }
 	| { type: 'reorder'; memberId: MemberId; lane: SongId[] }
-	| { type: 'like' | 'unlike'; memberId: MemberId; songId: SongId };
+	| { type: 'like' | 'unlike'; memberId: MemberId; songId: SongId }
+	| { type: 'lock'; songId: SongId }
+	| { type: 'playing'; songId: SongId }
+	| { type: 'foreign' }
+	| { type: 'idle' }
+	| { type: 'refundLost'; songId: SongId };
 
 export type QueueErrorCode = 'not_found' | 'forbidden' | 'locked' | 'invalid';
 
@@ -41,6 +46,16 @@ export function apply(st: QueueState, ev: QueueEvent): QueueState {
 		case 'like':
 		case 'unlike':
 			return like(next, ev.memberId, ev.songId, ev.type === 'like');
+		case 'lock':
+			return lock(next, ev.songId);
+		case 'playing':
+			return playing(next, ev.songId);
+		case 'foreign':
+			return foreign(next);
+		case 'idle':
+			return idle(next);
+		case 'refundLost':
+			return refundLost(next, ev.songId);
 	}
 }
 
@@ -153,5 +168,81 @@ function leave(st: QueueState, memberId: MemberId): QueueState {
 		s.likers = s.likers.filter((id) => id !== memberId);
 		dropIfDeadOrphan(st, s);
 	}
+	return st;
+}
+
+function lock(st: QueueState, songId: SongId): QueueState {
+	const s = song(st, songId);
+	if (st.lockedId !== null) throw new QueueError('locked', 'a song is already locked');
+	if (s.status !== 'queued' || mergedQueue(st)[0] !== songId) {
+		throw new QueueError('invalid', 'song is not the head of the queue');
+	}
+	const tag = computeTags(st).get(songId)!;
+	const orphan = s.orphanStart !== null;
+	const adder = orphan ? undefined : st.members[s.adderId];
+
+	const committed: Record<MemberId, number> = {};
+	if (adder) committed[adder.id] = adder.committed;
+	for (const id of s.likers) if (st.members[id]) committed[id] = st.members[id].committed;
+	s.lockSnapshot = { committed, laneOpenedV: adder ? adder.laneOpenedV : null };
+
+	if (adder) {
+		adder.committed = tag.finish - pendingShares(st, adder.id);
+		adder.lane = adder.lane.filter((id) => id !== songId);
+		if (adder.lane.length === 0) adder.laneOpenedV = null;
+	}
+	for (const id of s.likers) {
+		const m = st.members[id];
+		if (m) m.committed = Math.max(m.committed, st.v) + tag.share;
+	}
+	s.frozen = { start: tag.start, finish: tag.finish };
+	s.status = 'locked';
+	st.lockedId = songId;
+	return st;
+}
+
+function playing(st: QueueState, songId: SongId): QueueState {
+	const s = song(st, songId);
+	if (st.lockedId !== songId || s.status !== 'locked' || !s.frozen) {
+		throw new QueueError('invalid', 'song is not locked');
+	}
+	if (st.playingId !== null && st.songs[st.playingId]) st.songs[st.playingId].status = 'played';
+	st.v = Math.max(st.v, s.frozen.start);
+	s.status = 'playing';
+	st.playingId = songId;
+	st.lockedId = null;
+	return st;
+}
+
+function foreign(st: QueueState): QueueState {
+	if (st.playingId !== null && st.songs[st.playingId]) st.songs[st.playingId].status = 'played';
+	st.playingId = null;
+	return st;
+}
+
+function idle(st: QueueState): QueueState {
+	for (const m of Object.values(st.members)) st.v = Math.max(st.v, m.committed);
+	return st;
+}
+
+function refundLost(st: QueueState, songId: SongId): QueueState {
+	const s = song(st, songId);
+	if (st.lockedId !== songId || s.status !== 'locked' || !s.lockSnapshot) {
+		throw new QueueError('invalid', 'song is not locked');
+	}
+	for (const [id, c] of Object.entries(s.lockSnapshot.committed)) {
+		if (st.members[id]) st.members[id].committed = c;
+	}
+	if (s.orphanStart === null) {
+		const adder = st.members[s.adderId];
+		if (adder) {
+			adder.lane.unshift(songId);
+			adder.laneOpenedV = s.lockSnapshot.laneOpenedV;
+		}
+	}
+	s.status = 'queued';
+	s.frozen = null;
+	s.lockSnapshot = null;
+	st.lockedId = null;
 	return st;
 }

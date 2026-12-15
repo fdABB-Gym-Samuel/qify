@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openDb } from '../db';
 import type { QueueEvent } from '../queue/reducer';
 import { RoomHub } from '../rooms';
+import { SpotifyError } from '../spotify/http';
 import type { PlaybackSnapshot, PlayerApi } from '../spotify/player';
 import { EngineRunner } from './runner';
 
@@ -34,6 +35,11 @@ class FakeSpotify implements PlayerApi {
 	log: { uri: string; at: number }[] = [];
 	/** state() calls left that answer 204 (no playback) although something plays. */
 	blips = 0;
+	/** The only device is switched off: no playback state, commands fail, nothing plays. */
+	offline = false;
+	private online() {
+		if (this.offline) throw new SpotifyError('no active device', 404, 'no_device');
+	}
 
 	dur(u: string) {
 		return this.durations.get(u) ?? 3 * MIN;
@@ -83,6 +89,17 @@ class FakeSpotify implements PlayerApi {
 		this.context = tracks.slice(1).map((tr) => tr.uri);
 		this.begin(tracks[0].uri, now);
 	}
+	hostOffline(now: number) {
+		if (this.cur && this.playing) this.hostPause(now);
+		this.offline = true;
+	}
+	hostOnline() {
+		this.offline = false;
+	}
+	hostResume(now: number) {
+		if (this.cur) this.cur = { ...this.cur, at: now };
+		this.playing = true;
+	}
 	hostPause(now: number) {
 		this.cur = { uri: this.cur!.uri, pos: this.progress(now), at: now };
 		this.playing = false;
@@ -90,6 +107,7 @@ class FakeSpotify implements PlayerApi {
 
 	// PlayerApi
 	async state(): Promise<PlaybackSnapshot | null> {
+		if (this.offline) return null;
 		if (this.blips > 0) {
 			this.blips--;
 			return null;
@@ -111,9 +129,11 @@ class FakeSpotify implements PlayerApi {
 		return [...this.queued, ...this.context];
 	}
 	async queue(u: string) {
+		this.online();
 		this.queued.push(u);
 	}
 	async play(u: string) {
+		this.online();
 		this.begin(u, t);
 	}
 	async resume() {
@@ -124,6 +144,7 @@ class FakeSpotify implements PlayerApi {
 		this.hostPause(t);
 	}
 	async next() {
+		this.online();
 		this.advanceOne(t);
 	}
 	devices = async () => [];
@@ -215,12 +236,19 @@ async function simulate(sim: Sim, untilMs: number, events: HostEvent[] = []) {
 	}
 }
 
+/** A start cut off within this long (a stray copy we skipped) is not "heard". */
+const GLIMPSE_MS = 5000;
+
 /** Every one of our songs was heard exactly once (by uri count) and ended up played. */
 function expectEachOnce(sim: Sim, songs: SongSpec[]) {
 	const want = new Map<string, number>();
 	for (const s of songs) want.set(s.uri ?? uri(s.id), (want.get(s.uri ?? uri(s.id)) ?? 0) + 1);
 	const heard = new Map<string, number>();
-	for (const { uri: u } of sim.spotify.log) if (want.has(u)) heard.set(u, (heard.get(u) ?? 0) + 1);
+	const log = sim.spotify.log;
+	log.forEach(({ uri: u, at }, i) => {
+		if (!want.has(u) || (i + 1 < log.length && log[i + 1].at - at < GLIMPSE_MS)) return;
+		heard.set(u, (heard.get(u) ?? 0) + 1);
+	});
 	expect(Object.fromEntries(heard)).toEqual(Object.fromEntries(want));
 	const q = sim.hub.get(sim.roomId)!.queue;
 	// The last one heard stays "playing" until something else plays.
@@ -330,5 +358,24 @@ describe('playback simulation', () => {
 		]);
 		expectEachOnce(sim, songs);
 		expect(sim.refunds).toEqual(['s1']);
+	});
+
+	it('two transient 204s in a row while a song is locked: no song is heard twice', async () => {
+		const songs = eight();
+		const sim = setup(songs);
+		await simulate(sim, ALL + 2 * MIN, [{ at: 165_000, run: (s) => (s.blips = 2) }]);
+		expectEachOnce(sim, songs);
+	});
+
+	it('the speaker is switched off while a song is locked: no song is heard twice', async () => {
+		const songs = eight();
+		const sim = setup(songs);
+		// s1 is locked and in Spotify's queue from 150 s; the speaker drops out before s0 ends.
+		await simulate(sim, ALL + 3 * MIN, [
+			{ at: 160_000, run: (s, now) => s.hostOffline(now) },
+			{ at: 200_000, run: (s) => s.hostOnline() },
+			{ at: 210_000, run: (s, now) => s.hostResume(now) }
+		]);
+		expectEachOnce(sim, songs);
 	});
 });

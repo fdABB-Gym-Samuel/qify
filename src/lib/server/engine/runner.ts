@@ -253,11 +253,16 @@ export class EngineRunner {
 			case 'setStatus':
 				this.hub.update(roomId, { status: a.status });
 				return;
+			case 'skip':
+				await player.next();
+				return;
 			case 'lockAndQueue': {
 				this.hub.dispatch(roomId, { type: 'lock', songId: a.songId });
 				const uri = this.room(roomId).queue.songs[a.songId].trackUri;
 				try {
-					await player.queue(uri);
+					// A copy we queued earlier may still be waiting there (the song was refunded meanwhile,
+					// e.g. while the speaker was off): Spotify has no way to remove it, so use it.
+					if (!(await player.upcoming()).includes(uri)) await player.queue(uri);
 				} catch (e) {
 					this.hub.dispatch(roomId, { type: 'refundLost', songId: a.songId });
 					throw e;

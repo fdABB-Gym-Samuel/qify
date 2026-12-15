@@ -291,20 +291,33 @@ describe('EngineRunner', () => {
 		expect(timers.pending).toEqual([]);
 	});
 
-	it('reads Spotify\'s queue only when the locked song is overdue, and keeps it if still queued', async () => {
+	it('reads Spotify\'s queue when locking and when the locked song is overdue, and keeps it if still queued', async () => {
 		const { hub, roomId, memberId, player, timers, runner } = setup();
 		hub.dispatch(roomId, addEv('s1', memberId));
 		player.snapshot = snap(uri('x'), 160_000);
 		runner.start(roomId);
 		await timers.fire(); // locks s1, due in 20 s
-		expect(player.calls.filter((c) => c[0] === 'upcoming')).toEqual([]);
+		expect(player.calls.filter((c) => c[0] === 'upcoming')).toHaveLength(1);
+		await timers.fire(); // an ordinary tick does not read it
+		expect(player.calls.filter((c) => c[0] === 'upcoming')).toHaveLength(1);
 		t += 20_000 + 91_000;
 		player.snapshot = snap(uri('h'), 60_000); // a track the host queued in Spotify
 		player.upcomingUris = [uri('s1')];
 		await timers.fire();
-		expect(player.calls.filter((c) => c[0] === 'upcoming')).toHaveLength(1);
+		expect(player.calls.filter((c) => c[0] === 'upcoming')).toHaveLength(2);
 		expect(hub.get(roomId)!.queue.lockedId).toBe('s1');
 		expect(hub.get(roomId)!.engine.expectedStartAt).toBe(t + 120_000);
+	});
+
+	it('does not queue a second copy of a song already waiting in Spotify\'s queue', async () => {
+		const { hub, roomId, memberId, player, timers, runner } = setup();
+		hub.dispatch(roomId, addEv('s1', memberId));
+		player.snapshot = snap(uri('x'), 160_000);
+		player.upcomingUris = [uri('s1')]; // left there before s1 was refunded
+		runner.start(roomId);
+		await timers.fire();
+		expect(hub.get(roomId)!.queue.lockedId).toBe('s1');
+		expect(player.calls.filter((c) => c[0] === 'queue')).toEqual([]);
 	});
 
 	it('hostCommand start failure puts the room back to not_started and stops the engine', async () => {

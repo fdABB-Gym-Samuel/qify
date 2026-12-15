@@ -22,7 +22,9 @@ export type Action =
 	| { type: 'lockAndQueue'; songId: string }
 	| { type: 'lockAndPlay'; songId: string; deviceId: string | null }
 	| { type: 'dispatch'; event: QueueEvent } // playing | foreign | idle | refundLost
-	| { type: 'setStatus'; status: 'live' | 'paused' };
+	| { type: 'setStatus'; status: 'live' | 'paused' }
+	/** Skip what is playing: a stray copy of our song that already played. */
+	| { type: 'skip' };
 
 export const LOCK_AT_MS = 30_000,
 	LOST_AFTER_MS = 90_000;
@@ -150,8 +152,16 @@ export function planTick(input: {
 			p.progressMs < RESTART_WITHIN_MS;
 		const locked = q.lockedId ? q.songs[q.lockedId] : null;
 		const playing = q.playingId ? q.songs[q.playingId] : null;
+		// The song ran to its end and starts over: a copy left in Spotify's queue (it has no way to
+		// remove one), e.g. after we had to start the song directly. Not a seek or a press on Back.
+		const replay =
+			restarted && prev.lastProgressMs >= p.durationMs - END_TOLERANCE_MS && p.isPlaying;
 		if (locked && p.trackUri === locked.trackUri && (changed || restarted)) {
 			dispatch({ type: 'playing', songId: locked.id });
+		} else if (replay && playing && p.trackUri === playing.trackUri) {
+			dispatch({ type: 'foreign' });
+			actions.push({ type: 'skip' });
+			return done();
 		} else if (changed && playing && p.trackUri !== playing.trackUri) {
 			dispatch({ type: 'foreign' });
 		} else if (restarted && playing && locked) {

@@ -352,7 +352,10 @@ describe('planTick', () => {
 			expectedStartAt: NOW
 		});
 		const r = plan(q, snap(uri('b'), 1000), e);
-		expect(r.actions).toEqual([{ type: 'dispatch', event: { type: 'foreign' } }]);
+		expect(r.actions).toEqual([
+			{ type: 'dispatch', event: { type: 'foreign' } },
+			{ type: 'skip' }
+		]);
 		// Seeking back within it is not a restart.
 		expect(plan(q, snap(uri('b'), 60_000), e).actions).toEqual([]);
 	});

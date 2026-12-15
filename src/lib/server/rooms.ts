@@ -3,6 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { apply, type QueueEvent } from './queue/reducer';
 import { emptyQueue, type QueueState } from './queue/types';
 import { buildView } from './view';
+import { initialEngine, normalizeEngine, sameDurableEngine, type EngineState } from './engine/plan';
 import type { RoomView } from '../types';
 
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -25,8 +26,9 @@ export interface Room {
 	hostSpotifyId: string;
 	status: RoomStatus;
 	deviceId: string | null;
-	/** Opaque until EngineState is defined (Task 6). */
-	engine: Record<string, unknown>;
+	/** Last device name Spotify reported; in memory only. */
+	deviceName: string | null;
+	engine: EngineState;
 	engineError: RoomView['engineError'];
 	queue: QueueState;
 	nowPlaying: NowPlaying | null;
@@ -75,7 +77,8 @@ export class RoomHub {
 			hostSpotifyId,
 			status: 'not_started',
 			deviceId: null,
-			engine: {},
+			deviceName: null,
+			engine: initialEngine(),
 			engineError: null,
 			queue: apply(emptyQueue(), { type: 'join', memberId, name: hostName, isHost: true }),
 			nowPlaying: null
@@ -105,7 +108,8 @@ export class RoomHub {
 			hostSpotifyId: row.host_spotify_id,
 			status: row.status,
 			deviceId: row.device_id,
-			engine: JSON.parse(row.engine_json),
+			deviceName: null,
+			engine: normalizeEngine(JSON.parse(row.engine_json)),
 			engineError: null,
 			queue: JSON.parse(row.queue_json),
 			nowPlaying: null
@@ -123,11 +127,19 @@ export class RoomHub {
 
 	update(
 		roomId: string,
-		patch: Partial<Pick<Room, 'status' | 'deviceId' | 'engine' | 'engineError' | 'nowPlaying'>>
+		patch: Partial<
+			Pick<Room, 'status' | 'deviceId' | 'deviceName' | 'engine' | 'engineError' | 'nowPlaying'>
+		>
 	): void {
 		const room = this.must(roomId);
+		// Engine ticks call this every 1–3 s; only touch the DB when something durable changed.
+		const persist = (Object.keys(patch) as (keyof typeof patch)[]).some((k) => {
+			if (k === 'nowPlaying' || k === 'engineError' || k === 'deviceName') return false;
+			if (k === 'engine') return !sameDurableEngine(room.engine, patch.engine!);
+			return true;
+		});
 		Object.assign(room, patch);
-		this.save(room);
+		if (persist) this.save(room);
 		this.broadcast(room);
 	}
 

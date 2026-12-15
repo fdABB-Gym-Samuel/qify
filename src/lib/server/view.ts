@@ -10,12 +10,7 @@ export function remainingMs(room: Room, nowMs: number): number {
 	return Math.max(0, np.durationMs - (np.progressMs + (nowMs - np.at)));
 }
 
-export function buildView(
-	room: Room,
-	memberId: string,
-	nowMs: number,
-	deviceName: string | null = null
-): RoomView {
+export function buildView(room: Room, memberId: string, nowMs: number): RoomView {
 	const q = room.queue;
 	const remaining = remainingMs(room, nowMs);
 	const eta = etas(q, remaining);
@@ -69,7 +64,7 @@ export function buildView(
 		code: room.code,
 		status: room.status,
 		engineError: room.engineError,
-		device: room.deviceId ? { id: room.deviceId, name: deviceName ?? room.deviceId } : null,
+		device: room.deviceId ? { id: room.deviceId, name: room.deviceName ?? room.deviceId } : null,
 		now,
 		upNext: q.lockedId ? songView(q.songs[q.lockedId]) : null,
 		later: mergedQueue(q).map((id) => songView(q.songs[id])),

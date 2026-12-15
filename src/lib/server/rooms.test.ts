@@ -157,6 +157,45 @@ describe('RoomHub', () => {
 		expect(v2.upNext).toBeNull();
 	});
 
+	it('update skips the DB write for in-memory-only patches but still broadcasts', () => {
+		const hub = mk();
+		const { roomId, memberId } = hub.createRoom('h1', 'Host');
+		const other = openDb(path);
+		const stamp = () =>
+			(
+				other.prepare('SELECT updated_at FROM rooms WHERE id = ?').get(roomId) as {
+					updated_at: number;
+				}
+			).updated_at;
+		const got: (string | null)[] = [];
+		hub.subscribe(roomId, memberId, (v) => got.push(v.engineError));
+		const before = stamp();
+		t += 1000;
+		hub.update(roomId, { engineError: 'auth', nowPlaying: null, deviceName: 'Phone' });
+		const e = hub.get(roomId)!.engine;
+		hub.update(roomId, { engine: { ...e, lastProgressMs: e.lastProgressMs + 3000 } });
+		expect(stamp()).toBe(before);
+		expect(got).toEqual(['auth', 'auth']);
+		hub.update(roomId, { engine: { ...e, lastTrackUri: 'spotify:track:x' } });
+		expect(stamp()).toBe(t);
+		t += 1000;
+		hub.update(roomId, { status: 'live' });
+		expect(stamp()).toBe(t);
+	});
+
+	it('normalizes an empty engine from the DB', () => {
+		const hub = mk();
+		const { roomId } = hub.createRoom('h1', 'Host');
+		openDb(path).prepare("UPDATE rooms SET engine_json = '{}' WHERE id = ?").run(roomId);
+		expect(mk().get(roomId)!.engine).toEqual({
+			lockedAt: null,
+			expectedStartAt: null,
+			lastTrackUri: null,
+			lastProgressMs: 0,
+			lastPlayingAt: null
+		});
+	});
+
 	it('upNext is the locked song', () => {
 		const hub = mk();
 		const { roomId, memberId } = hub.createRoom('h1', 'Host');

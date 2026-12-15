@@ -7,7 +7,10 @@ declare global {
 			member: { roomId: string; memberId: string } | null;
 		}
 		// interface PageData {}
-		// interface PageState {}
+		interface PageState {
+			/** Full-screen lyrics are open (a history entry, so Back closes them). */
+			lyrics?: boolean;
+		}
 		// interface Platform {}
 	}
 }

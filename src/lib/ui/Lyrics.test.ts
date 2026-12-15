@@ -1,9 +1,19 @@
-import { render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import Lyrics from './Lyrics.svelte';
+const nav = vi.hoisted(() => ({ state: {} as { lyrics?: boolean } }));
+vi.mock('$app/state', () => ({
+	page: {
+		get state() {
+			return nav.state;
+		}
+	}
+}));
+vi.mock('$app/navigation', () => ({ pushState: vi.fn((_url: string, s: { lyrics?: boolean }) => (nav.state = s)) }));
 
-const song = (id: string) => ({ id, title: `Song ${id}`, artists: 'Someone', durationMs: 200_000 });
+const { default: Lyrics } = await import('./Lyrics.svelte');
+
+const song = (id: string) => ({ id, title: `Song ${id}`, artists: 'Someone', artUrl: null, durationMs: 200_000 });
 const answer = (body: unknown) => vi.fn(async () => new Response(JSON.stringify(body)));
 const settle = async () => {
 	for (let i = 0; i < 4; i++) await Promise.resolve();
@@ -13,7 +23,10 @@ const settle = async () => {
 beforeEach(() => {
 	Element.prototype.scrollTo = vi.fn();
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+	vi.unstubAllGlobals();
+	nav.state = {};
+});
 
 describe('Lyrics', () => {
 	it('lights up the line being sung', async () => {
@@ -42,5 +55,15 @@ describe('Lyrics', () => {
 		render(Lyrics, { song: song('c'), progressMs: 0 });
 		await settle();
 		expect(screen.queryByRole('heading', { name: 'Lyrics' })).toBeNull();
+	});
+
+	it('opens full screen from the card', async () => {
+		vi.stubGlobal('fetch', answer({ instrumental: false, plain: 'Line one', synced: null }));
+		render(Lyrics, { song: song('d'), progressMs: 0 });
+		await settle();
+		expect(screen.queryByRole('dialog')).toBeNull();
+		await fireEvent.click(screen.getByRole('button', { name: 'Full screen lyrics' }));
+		const { pushState } = await import('$app/navigation');
+		expect(pushState).toHaveBeenCalledWith('', { lyrics: true });
 	});
 });

@@ -1,5 +1,7 @@
 import type { Handle } from '@sveltejs/kit/hooks';
+import { dev } from '$app/env';
 import { getApp, memberFromCookie, SESSION_COOKIE } from './lib/server/app';
+import { applySeedNowPlaying } from './lib/server/dev-seed';
 
 // Boots the app (and resumes engines for live rooms) when the server starts.
 export const init = () => {
@@ -7,6 +9,9 @@ export const init = () => {
 };
 
 export const handle: Handle = async ({ event, resolve }) => {
-	event.locals.member = memberFromCookie(getApp(), event.cookies.get(SESSION_COOKIE));
+	const app = getApp();
+	// Dev only; `dev` is a build-time constant, so builds drop this and the module.
+	if (dev) applySeedNowPlaying(app);
+	event.locals.member = memberFromCookie(app, event.cookies.get(SESSION_COOKIE));
 	return resolve(event);
 };

@@ -8,6 +8,7 @@
 	import ReorderList from '../../../../lib/ui/ReorderList.svelte';
 	import Skeleton from '../../../../lib/ui/Skeleton.svelte';
 	import SongMenu from '../../../../lib/ui/SongMenu.svelte';
+	import SwipeRemove from '../../../../lib/ui/SwipeRemove.svelte';
 	import TrackRow from '../../../../lib/ui/TrackRow.svelte';
 	import { formatEta } from '../../../../lib/client/format';
 	import { useMyLane } from '../../../../lib/client/my-lane.svelte';
@@ -69,6 +70,7 @@
 			onreorder={(rows) => edits.reorder(rows.map((s) => s.id))}
 		>
 			{#snippet row(s)}
+				<SwipeRemove id={s.id} onremove={() => edits.remove(s.id)}>
 				<TrackRow art={s.artUrl} title={s.title} subtitle={s.artists}>
 					{#snippet leading()}<Grip label="Reorder {s.title}" />{/snippet}
 					{#snippet meta()}
@@ -89,6 +91,7 @@
 						/>
 					{/snippet}
 				</TrackRow>
+				</SwipeRemove>
 			{/snippet}
 		</ReorderList>
 	{/if}

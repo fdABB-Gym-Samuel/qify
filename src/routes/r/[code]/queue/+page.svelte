@@ -14,6 +14,7 @@
 	import ReorderList from '../../../../lib/ui/ReorderList.svelte';
 	import Skeleton from '../../../../lib/ui/Skeleton.svelte';
 	import SongMenu from '../../../../lib/ui/SongMenu.svelte';
+	import SwipeRemove from '../../../../lib/ui/SwipeRemove.svelte';
 	import TrackRow from '../../../../lib/ui/TrackRow.svelte';
 	import { withMyOrder } from '../../../../lib/client/lane';
 	import { useMyLane } from '../../../../lib/client/my-lane.svelte';
@@ -112,6 +113,14 @@
 {/if}
 
 {#snippet song(s: SongView)}
+	{#if laneIds.has(s.id)}
+		<SwipeRemove id={s.id} onremove={() => edits.remove(s.id)}>{@render songRow(s)}</SwipeRemove>
+	{:else}
+		{@render songRow(s)}
+	{/if}
+{/snippet}
+
+{#snippet songRow(s: SongView)}
 	{@const movable = laneIds.has(s.id)}
 	<TrackRow art={s.artUrl} title={s.title} subtitle={s.adder?.name ?? s.artists}>
 		{#snippet leading()}

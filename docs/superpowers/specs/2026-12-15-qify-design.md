@@ -72,7 +72,7 @@ Approved mockups are in `docs/superpowers/specs/mockups/` (HTML fragments; open 
 - **Room:** QR + code, the device playing, member list (name, avatar, host badge), *Leave room*. The host gets a ⋯ per member (remove) and playback controls (choose device, start, pause, skip). **No airtime/balance numbers** anywhere.
 - **Now:** big now-playing view with art, progress, who added it, like button, "Open in Spotify" link.
 
-"You're up in ~X min" / "Your next song plays in ~X min": the ETA of your first song in the queue; if you have none, the ETA a song would get if you added one now.
+"You're up in ~X min" (Search pill): the ETA of your first song in the queue; if you have none, the ETA a song would get if you added one now. "Your next song plays in ~X min" (Mine card): shown only when you have a song queued; with none, Mine shows just its empty state (the Search pill already answers "when would mine play").
 
 ### Look and feel
 

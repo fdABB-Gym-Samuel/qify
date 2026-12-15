@@ -106,10 +106,11 @@ async function run(
 					throw e;
 				}
 				if (!t || !(t.durationMs > 0)) return err('invalid', 400);
+				const songId = randomUUID();
 				app.hub.dispatch(room.id, {
 					type: 'add',
 					song: {
-						id: randomUUID(),
+						id: songId,
 						trackUri: t.uri,
 						title: t.title,
 						artists: t.artists,
@@ -119,7 +120,9 @@ async function run(
 						addedAt: Date.now()
 					}
 				});
-				break;
+				app.runner.poke(room.id);
+				// The id lets the client undo this add.
+				return json({ songId });
 			}
 			case 'remove':
 				if (!isStr(b.songId)) return err('invalid', 400);

@@ -1,24 +1,8 @@
 import { json, type Fetch } from './http';
 import type { SpotifyAppConfig } from './auth';
+import type { AlbumPage, ArtistPage, CatalogItem, CatalogTrack, SearchResult } from '../../types';
 
-export interface CatalogTrack {
-	uri: string;
-	id: string;
-	title: string;
-	artists: string;
-	artUrl: string | null;
-	durationMs: number;
-	albumId: string | null;
-}
-// 'playlist' is intentionally absent: in development mode only the user's own
-// playlists return items (Feb 2026 migration guide), so guests cannot browse them.
-export interface CatalogItem {
-	kind: 'artist' | 'album';
-	id: string;
-	name: string;
-	subtitle: string;
-	artUrl: string | null;
-}
+export type { CatalogItem, CatalogTrack };
 export type SearchKind = 'all' | 'track' | 'artist' | 'album';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -93,7 +77,7 @@ export function createCatalog(
 	}
 
 	return {
-		async search(q: string, kind: SearchKind = 'all') {
+		async search(q: string, kind: SearchKind = 'all'): Promise<SearchResult> {
 			const type = kind === 'all' ? 'track,artist,album' : kind;
 			const res = await get('/search', { q, type, limit: '10', market });
 			const tracks = (res.tracks?.items ?? [])
@@ -115,7 +99,7 @@ export function createCatalog(
 		},
 
 		/** Albums and singles only: top-tracks is unavailable in development mode. */
-		async artist(id: string) {
+		async artist(id: string): Promise<ArtistPage> {
 			const [a, albums] = await Promise.all([
 				get(`/artists/${id}`),
 				get(`/artists/${id}/albums`, { include_groups: 'album,single', limit: '50', market })
@@ -132,7 +116,7 @@ export function createCatalog(
 			return mapTrack(await get(`/tracks/${id}`, { market }));
 		},
 
-		async album(id: string) {
+		async album(id: string): Promise<AlbumPage> {
 			const a = await get(`/albums/${id}`, { market });
 			const cover = art(a.images);
 			return {

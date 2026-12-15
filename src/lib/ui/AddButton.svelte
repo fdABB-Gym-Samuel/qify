@@ -1,0 +1,83 @@
+<script lang="ts">
+	import Check from '@lucide/svelte/icons/check';
+	import Plus from '@lucide/svelte/icons/plus';
+	import { onDestroy } from 'svelte';
+
+	/** How long the check stays before the button is a plus again. */
+	const DONE_MS = 1500;
+
+	/**
+	 * One tap adds. The check shows at once and reverts after 1.5 s; tapping again adds again
+	 * (duplicates are allowed). `onadd` resolves to the new song's id, or null if it failed.
+	 */
+	let { onadd }: { onadd: () => Promise<string | null> } = $props();
+
+	let done = $state(false);
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	/** Only the latest tap decides what the button shows. */
+	let tap = 0;
+
+	function reset() {
+		clearTimeout(timer);
+		done = false;
+	}
+
+	async function add() {
+		const mine = ++tap;
+		clearTimeout(timer);
+		done = true;
+		timer = setTimeout(reset, DONE_MS);
+		let id: string | null = null;
+		try {
+			id = await onadd();
+		} catch {
+			id = null;
+		}
+		if (id === null && mine === tap) reset();
+	}
+
+	onDestroy(() => clearTimeout(timer));
+</script>
+
+<button class="add" class:done aria-label={done ? 'Added' : 'Add to queue'} onclick={add}>
+	{#if done}
+		<span class="icon in"><Check size={22} strokeWidth={2.5} /></span>
+	{:else}
+		<span class="icon"><Plus size={22} strokeWidth={2} /></span>
+	{/if}
+</button>
+
+<style>
+	.add {
+		flex: none;
+		width: 44px;
+		height: 44px;
+		display: grid;
+		place-items: center;
+		border-radius: 50%;
+		color: #d9d9d9;
+		transition: color 120ms;
+	}
+	.add.done {
+		color: var(--accent);
+	}
+	.icon {
+		display: grid;
+		transition: transform 120ms var(--ease-out);
+	}
+	.add:active .icon {
+		transform: scale(0.85);
+	}
+	.icon.in {
+		animation: pop 260ms var(--ease-out);
+	}
+	@keyframes pop {
+		from {
+			transform: scale(0.4);
+			opacity: 0.4;
+		}
+		60% {
+			transform: scale(1.15);
+		}
+	}
+</style>

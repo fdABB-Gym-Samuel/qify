@@ -26,3 +26,44 @@ export interface RoomView {
 	members: { id: string; name: string; isHost: boolean }[];
 	me: { id: string; isHost: boolean; nextEtaMs: number };
 }
+
+export interface CatalogTrack {
+	uri: string;
+	id: string;
+	title: string;
+	artists: string;
+	artUrl: string | null;
+	durationMs: number;
+	albumId: string | null;
+}
+
+// 'playlist' is intentionally absent: in development mode only the user's own
+// playlists return items (Feb 2026 migration guide), so guests cannot browse them.
+export interface CatalogItem {
+	kind: 'artist' | 'album';
+	id: string;
+	name: string;
+	subtitle: string;
+	artUrl: string | null;
+}
+
+/** `GET /api/catalog/search` */
+export interface SearchResult {
+	tracks: CatalogTrack[];
+	items: CatalogItem[];
+}
+
+/** `GET /api/catalog/artist`: albums and singles only. */
+export interface ArtistPage {
+	name: string;
+	artUrl: string | null;
+	albums: CatalogItem[];
+}
+
+/** `GET /api/catalog/album` */
+export interface AlbumPage {
+	name: string;
+	subtitle: string;
+	artUrl: string | null;
+	tracks: CatalogTrack[];
+}

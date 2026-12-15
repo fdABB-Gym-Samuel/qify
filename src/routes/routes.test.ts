@@ -140,8 +140,10 @@ describe('routes', () => {
 		expect(r.status).toBe(400);
 		const g = await guestJoin(code, ' Bob ');
 		expect(g.location).toBe(`/r/${code}/queue`);
-		expect((await post(code, 'add', cookie, { uri: tid() })).status).toBe(204);
-		const songId = Object.keys(app.hub.findByCode(code)!.queue.songs)[0];
+		const added = await post(code, 'add', cookie, { uri: tid() });
+		expect(added.status).toBe(200);
+		const { songId } = await added.json();
+		expect(Object.keys(app.hub.findByCode(code)!.queue.songs)).toEqual([songId]);
 		const rm = await post(code, 'remove', g.cookie, { songId });
 		expect(rm.status).toBe(403);
 		expect(await rm.json()).toEqual({ error: 'forbidden' });
@@ -151,8 +153,10 @@ describe('routes', () => {
 	it('add trusts only the uri: spoofed fields are ignored, bad uris and unplayable tracks rejected', async () => {
 		const { code, cookie, roomId } = newRoom();
 		const spoof = { uri: tid(), title: 'Evil', durationMs: 1, artUrl: 'javascript:x', artists: 'X' };
-		expect((await post(code, 'add', cookie, spoof)).status).toBe(204);
+		const added = await post(code, 'add', cookie, spoof);
+		expect(added.status).toBe(200);
 		const s = Object.values(app.hub.get(roomId)!.queue.songs)[0];
+		expect(await added.json()).toEqual({ songId: s.id });
 		expect(s).toMatchObject({ title: 'Real Title', durationMs: 200000, artists: 'Real', artUrl: 'https://img/real', trackUri: tid() });
 		for (const body of [{}, { uri: 'spotify:album:' + 'a'.repeat(22) }, { uri: 'spotify:track:short' }, { track: { uri: tid() } }])
 			expect((await post(code, 'add', cookie, body)).status).toBe(400);
@@ -193,7 +197,7 @@ describe('routes', () => {
 		expect(after.location).toBe(`/join/${code}`);
 		await redirectOf(() => (layoutLoad as any)(ev({ params: { code }, cookie: g.cookie })));
 		expect((await guestJoin(code, 'Back', g.cookie)).cookie).toBe(g.cookie);
-		expect((await post(code, 'add', g.cookie, { uri: tid() })).status).toBe(204);
+		expect((await post(code, 'add', g.cookie, { uri: tid() })).status).toBe(200);
 		expect((await post(code, 'start', cookie)).status).toBe(204);
 		expect(app.hub.get(roomId)!.status).toBe('live');
 		const d = await (apiGet as any)(ev({ params: { code, action: 'devices' }, cookie }));

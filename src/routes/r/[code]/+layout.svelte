@@ -3,6 +3,7 @@
 	import { fly } from 'svelte/transition';
 	import { page } from '$app/state';
 	import TabBar from '../../../lib/ui/TabBar.svelte';
+	import Toast from '../../../lib/ui/Toast.svelte';
 	import { createRoomStore, provideRoom } from '../../../lib/client/room.svelte';
 
 	let { data, children } = $props();
@@ -11,7 +12,9 @@
 	const room = provideRoom(createRoomStore(untrack(() => data.code)));
 	onMount(() => room.connect());
 
-	const active = $derived(page.url.pathname.split('/')[3] ?? null);
+	const section = $derived(page.url.pathname.split('/')[3] ?? null);
+	// Artist and album pages are reached from Search.
+	const active = $derived(section === 'artist' || section === 'album' ? 'search' : section);
 </script>
 
 {#if room.reconnecting}
@@ -24,6 +27,7 @@
 	{@render children()}
 </main>
 
+<Toast />
 <TabBar code={data.code} {active} />
 
 <style>

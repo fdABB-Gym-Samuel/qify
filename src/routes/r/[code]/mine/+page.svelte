@@ -5,7 +5,6 @@
 	import Search from '@lucide/svelte/icons/search';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import { flip } from 'svelte/animate';
-	import { SvelteSet } from 'svelte/reactivity';
 	import {
 		dragHandle,
 		dragHandleZone,
@@ -18,6 +17,7 @@
 	import TrackRow from '../../../../lib/ui/TrackRow.svelte';
 	import { ApiError, post } from '../../../../lib/client/api';
 	import { formatEta } from '../../../../lib/client/format';
+	import { createLaneEdits } from '../../../../lib/client/lane-edits.svelte';
 	import { laneFromView } from '../../../../lib/client/lane';
 	import { useRoom } from '../../../../lib/client/room.svelte';
 	import { toast } from '../../../../lib/client/toast.svelte';
@@ -37,39 +37,30 @@
 	const eta = $derived(v ? formatEta(v.me.nextEtaMs) : null);
 	const serverLane = $derived(v ? laneFromView(v) : []);
 
-	/** Songs being removed: they fold away and stay folded until the server drops them (or the request fails). */
-	const removing = new SvelteSet<string>();
-	/** A reorder the server has not confirmed yet: song ids in the new order. */
-	let order = $state<string[] | null>(null);
-	/** The request for `order` succeeded; the next view from the server settles it. */
-	let orderSent = false;
-	let orderSeq = 0;
-	/** While dragging: the list as the drag library arranges it. */
-	let dragItems = $state<Row[] | null>(null);
-
-	const lane = $derived.by((): Row[] => {
-		const songs = [...serverLane];
-		if (!order) return songs;
-		const rank = new Map(order.map((id, i) => [id, i]));
-		const at = (s: SongView) => rank.get(s.id) ?? order!.length;
-		return songs.sort((a, b) => at(a) - at(b));
-	});
-	const items = $derived(dragItems ?? lane);
-
-	const sameIds = (a: string[], b: string[]) => a.length === b.length && a.every((id, i) => id === b[i]);
-
-	// Settle optimistic state against each new view from the server.
-	$effect(() => {
-		const ids = serverLane.map((s) => s.id);
-		for (const id of removing) if (!ids.includes(id)) removing.delete(id);
-		if (order) {
-			const want = order.filter((id) => ids.includes(id));
-			if (orderSent || sameIds(want, ids)) {
-				order = null;
-				orderSent = false;
-			}
+	// Optimistic reorder and remove, settled against each new view from the server.
+	const edits = createLaneEdits<Row>({
+		serverLane: () => serverLane,
+		send: (action, body) => post(room.code, action, body),
+		onError(action, e) {
+			if (e instanceof ApiError && e.error === 'unauthorized') return;
+			const locked = e instanceof ApiError && e.error === 'locked';
+			const text =
+				action === 'reorder'
+					? "Couldn't reorder. Try again."
+					: locked
+						? "It's up next, so it stays."
+						: "Couldn't remove that. Try again.";
+			toast.show({ kind: 'note', text });
 		}
 	});
+	$effect(() => {
+		void serverLane;
+		edits.settle();
+	});
+
+	/** While dragging: the list as the drag library arranges it. */
+	let dragItems = $state<Row[] | null>(null);
+	const items = $derived(dragItems ?? edits.lane);
 
 	function consider(e: CustomEvent<DndEvent<Row>>) {
 		dragItems = e.detail.items;
@@ -82,43 +73,13 @@
 		if (e.detail.info.source === SOURCES.POINTER && focused instanceof HTMLElement && focused.closest('.item')) {
 			focused.blur();
 		}
-		const ids = e.detail.items.map((s) => s.id);
 		dragItems = null;
-		if (sameIds(ids, lane.map((s) => s.id))) return;
-		reorder(ids);
+		edits.reorder(e.detail.items.map((s) => s.id));
 	}
 
-	async function reorder(ids: string[]) {
-		const seq = ++orderSeq;
-		order = ids;
-		orderSent = false;
-		try {
-			// A song being removed keeps its place on screen, but it has already left the lane.
-			await post(room.code, 'reorder', { lane: ids.filter((id) => !removing.has(id)) });
-			if (seq !== orderSeq || !order) return;
-			// The new view may already be here; if not, the next one settles it.
-			if (sameIds(ids, serverLane.map((s) => s.id))) order = null;
-			else orderSent = true;
-		} catch (e) {
-			if (seq !== orderSeq) return;
-			order = null;
-			if (!(e instanceof ApiError && e.error === 'unauthorized')) {
-				toast.show({ kind: 'note', text: "Couldn't reorder. Try again." });
-			}
-		}
-	}
-
-	async function remove(s: SongView) {
+	function remove(s: SongView) {
 		openId = null;
-		removing.add(s.id);
-		try {
-			await post(room.code, 'remove', { songId: s.id });
-		} catch (e) {
-			removing.delete(s.id);
-			if (e instanceof ApiError && e.error === 'unauthorized') return;
-			const locked = e instanceof ApiError && e.error === 'locked';
-			toast.show({ kind: 'note', text: locked ? "It's up next, so it stays." : "Couldn't remove that. Try again." });
-		}
+		edits.remove(s.id);
 	}
 
 	// Swipe left or long-press a row to show its Remove button. One row is open at a time.
@@ -252,7 +213,7 @@
 				<div
 					class="item"
 					class:open
-					class:gone={removing.has(s.id)}
+					class:gone={edits.isRemoving(s.id)}
 					class:shadow={s[SHADOW_ITEM_MARKER_PROPERTY_NAME]}
 					animate:flip={{ duration: FLIP_MS }}
 				>
